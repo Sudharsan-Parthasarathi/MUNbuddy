@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Platform,
   Pressable,
   ScrollView,
-  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -11,20 +11,30 @@ import {
 
 import Colors from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
+import {
+  cardShadow,
+  ResponsiveContainer,
+  useResponsive,
+} from '@/components/ResponsiveContainer';
 import { SAMPLE_DOCUMENTS } from '@/data/sampleDocuments';
 import { OPERATIVE_CLAUSES, PREAMBULATORY_CLAUSES } from '@/data/clauses';
+import { copyOrShareText } from '@/utils/clipboard';
 
 export default function DocsScreen() {
   const colorScheme = useColorScheme();
   const theme = Colors[colorScheme];
+  const isDark = colorScheme === 'dark';
+  const { isWide, isDesktop } = useResponsive();
 
   const [section, setSection] = useState<'samples' | 'clauses'>('samples');
   const [selectedDocId, setSelectedDocId] = useState(SAMPLE_DOCUMENTS[0].id);
+  const [copiedDoc, setCopiedDoc] = useState(false);
 
   const [clauseType, setClauseType] = useState<'Preambulatory' | 'Operative'>(
     'Preambulatory'
   );
   const [clauseSearch, setClauseSearch] = useState('');
+  const [copiedClause, setCopiedClause] = useState<string | null>(null);
 
   const selectedDoc =
     SAMPLE_DOCUMENTS.find((d) => d.id === selectedDocId) ?? SAMPLE_DOCUMENTS[0];
@@ -40,297 +50,453 @@ export default function DocsScreen() {
     );
   }, [clauseType, clauseSearch]);
 
-  const handleShareDoc = async () => {
-    try {
-      await Share.share({
-        title: `MUNbuddy Sample: ${selectedDoc.title}`,
-        message: selectedDoc.content,
-      });
-    } catch {
-      // ignore
+  const handleCopyDoc = async () => {
+    const ok = await copyOrShareText(
+      selectedDoc.content,
+      `MUNbuddy Sample: ${selectedDoc.title}`
+    );
+    if (ok) {
+      setCopiedDoc(true);
+      setTimeout(() => setCopiedDoc(false), 1800);
     }
   };
 
-  const handleShareClause = async (phrase: string) => {
-    try {
-      await Share.share({
-        message:
-          clauseType === 'Preambulatory' ? `${phrase} ...,` : `${phrase} ...;`,
-      });
-    } catch {
-      // ignore
+  const handleCopyClause = async (phrase: string) => {
+    const text =
+      clauseType === 'Preambulatory' ? `${phrase} ...,` : `${phrase} ...;`;
+    const ok = await copyOrShareText(text, phrase);
+    if (ok) {
+      setCopiedClause(phrase);
+      setTimeout(() => setCopiedClause(null), 1500);
     }
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.background }]}>
-      {/* Top Segmented Toggle */}
-      <View
-        style={[
-          styles.segmentWrap,
-          { backgroundColor: theme.surface, borderColor: theme.border },
-        ]}>
-        <Pressable
-          onPress={() => setSection('samples')}
-          style={[
-            styles.segmentBtn,
-            section === 'samples' && { backgroundColor: theme.tint },
-          ]}>
-          <Text
-            style={[
-              styles.segmentText,
-              {
-                color:
-                  section === 'samples' ? '#FFFFFF' : theme.textSecondary,
-              },
-            ]}>
-            Sample Documents (6)
-          </Text>
-        </Pressable>
-        <Pressable
-          onPress={() => setSection('clauses')}
-          style={[
-            styles.segmentBtn,
-            section === 'clauses' && { backgroundColor: theme.tint },
-          ]}>
-          <Text
-            style={[
-              styles.segmentText,
-              {
-                color:
-                  section === 'clauses' ? '#FFFFFF' : theme.textSecondary,
-              },
-            ]}>
-            Clauses Bank (83)
-          </Text>
-        </Pressable>
-      </View>
+    <ScrollView
+      style={[styles.container, { backgroundColor: theme.background }]}
+      contentContainerStyle={styles.scrollContent}
+      showsVerticalScrollIndicator={false}>
+      <ResponsiveContainer>
+        {/* Top Header + Segmented Switch */}
+        <View style={[styles.topBar, isWide && styles.topBarWide]}>
+          {isWide && (
+            <View>
+              <Text style={[styles.pageTitle, { color: theme.text }]}>
+                Sample Documents & Clauses
+              </Text>
+              <Text style={[styles.pageSub, { color: theme.textSecondary }]}>
+                UNA-USA formatted templates and 83 ready-to-copy UN resolution
+                clauses.
+              </Text>
+            </View>
+          )}
 
-      {section === 'samples' ? (
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}>
-          {/* Doc Selector Chips */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.docTabs}>
-            {SAMPLE_DOCUMENTS.map((doc) => {
-              const active = doc.id === selectedDoc.id;
-              return (
-                <Pressable
-                  key={doc.id}
-                  onPress={() => setSelectedDocId(doc.id)}
+          <View
+            style={[
+              styles.segmentWrap,
+              isWide && styles.segmentWrapWide,
+              { backgroundColor: theme.surface, borderColor: theme.border },
+            ]}>
+            <Pressable
+              onPress={() => setSection('samples')}
+              style={[
+                styles.segmentBtn,
+                section === 'samples' && { backgroundColor: theme.tint },
+              ]}>
+              <Text
+                style={[
+                  styles.segmentText,
+                  {
+                    color:
+                      section === 'samples' ? '#FFFFFF' : theme.textSecondary,
+                  },
+                ]}>
+                Sample Docs (6)
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setSection('clauses')}
+              style={[
+                styles.segmentBtn,
+                section === 'clauses' && { backgroundColor: theme.tint },
+              ]}>
+              <Text
+                style={[
+                  styles.segmentText,
+                  {
+                    color:
+                      section === 'clauses' ? '#FFFFFF' : theme.textSecondary,
+                  },
+                ]}>
+                Clauses Bank (83)
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+
+        {section === 'samples' ? (
+          <View style={[styles.splitLayout, isWide && styles.splitLayoutWide]}>
+            {/* Left Sidebar / Mobile Selector + Checklist */}
+            <View style={[styles.sidebar, isWide && styles.sidebarWide]}>
+              {isWide ? (
+                <View
                   style={[
-                    styles.docChip,
+                    styles.card,
+                    cardShadow(isDark),
                     {
-                      backgroundColor: active ? theme.tint : theme.surface,
-                      borderColor: active ? theme.tint : theme.border,
+                      backgroundColor: theme.surface,
+                      borderColor: theme.border,
                     },
                   ]}>
                   <Text
-                    style={[
-                      styles.docChipText,
-                      { color: active ? '#FFFFFF' : theme.text },
-                    ]}>
-                    {doc.title}
+                    style={[styles.sidebarLabel, { color: theme.textSecondary }]}>
+                    SELECT DOCUMENT
                   </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
+                  <View style={styles.docListVertical}>
+                    {SAMPLE_DOCUMENTS.map((doc) => {
+                      const active = doc.id === selectedDoc.id;
+                      return (
+                        <Pressable
+                          key={doc.id}
+                          onPress={() => {
+                            setSelectedDocId(doc.id);
+                            setCopiedDoc(false);
+                          }}
+                          style={[
+                            styles.docNavItem,
+                            {
+                              backgroundColor: active
+                                ? theme.tint
+                                : 'transparent',
+                            },
+                          ]}>
+                          <Text
+                            style={[
+                              styles.docNavTitle,
+                              { color: active ? '#FFFFFF' : theme.text },
+                            ]}>
+                            {doc.title}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.docNavTag,
+                              {
+                                color: active
+                                  ? '#DBEAFE'
+                                  : theme.textSecondary,
+                              },
+                            ]}>
+                            {doc.tag}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              ) : (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.docTabsMobile}>
+                  {SAMPLE_DOCUMENTS.map((doc) => {
+                    const active = doc.id === selectedDoc.id;
+                    return (
+                      <Pressable
+                        key={doc.id}
+                        onPress={() => {
+                          setSelectedDocId(doc.id);
+                          setCopiedDoc(false);
+                        }}
+                        style={[
+                          styles.docChip,
+                          {
+                            backgroundColor: active
+                              ? theme.tint
+                              : theme.surface,
+                            borderColor: active ? theme.tint : theme.border,
+                          },
+                        ]}>
+                        <Text
+                          style={[
+                            styles.docChipText,
+                            { color: active ? '#FFFFFF' : theme.text },
+                          ]}>
+                          {doc.title}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              )}
 
-          {/* Doc Info & Checklist */}
-          <View
-            style={[
-              styles.card,
-              { backgroundColor: theme.surface, borderColor: theme.border },
-            ]}>
-            <View style={styles.docHeader}>
-              <View style={{ flex: 1 }}>
+              {/* Checklist Card */}
+              <View
+                style={[
+                  styles.card,
+                  cardShadow(isDark),
+                  {
+                    backgroundColor: theme.surface,
+                    borderColor: theme.border,
+                  },
+                ]}>
                 <Text style={[styles.docTag, { color: theme.tint }]}>
                   {selectedDoc.tag.toUpperCase()}
                 </Text>
                 <Text style={[styles.docTitle, { color: theme.text }]}>
                   {selectedDoc.title}
                 </Text>
-              </View>
-              <Pressable
-                onPress={handleShareDoc}
-                style={[styles.shareBtn, { backgroundColor: theme.tint }]}>
-                <Text style={styles.shareBtnText}>Copy / Share</Text>
-              </Pressable>
-            </View>
-
-            <Text style={[styles.whenUsed, { color: theme.textSecondary }]}>
-              {selectedDoc.whenUsed}
-            </Text>
-
-            <Text style={[styles.checklistTitle, { color: theme.textSecondary }]}>
-              UNA-USA FORMATTING CHECKLIST
-            </Text>
-            {selectedDoc.checklist.map((item, idx) => (
-              <View key={idx} style={styles.checkRow}>
-                <Text style={[styles.checkMark, { color: theme.success }]}>
-                  ✓
+                <Text
+                  style={[styles.whenUsed, { color: theme.textSecondary }]}>
+                  {selectedDoc.whenUsed}
                 </Text>
-                <Text style={[styles.checkText, { color: theme.text }]}>
-                  {item}
-                </Text>
-              </View>
-            ))}
-          </View>
 
-          {/* Full Sample Document Paper */}
-          <View
-            style={[
-              styles.paperBox,
-              {
-                backgroundColor: theme.surface,
-                borderColor: theme.border,
-              },
-            ]}>
-            <Text style={[styles.paperLabel, { color: theme.textSecondary }]}>
-              ANNOTATED SAMPLE TEMPLATE
-            </Text>
-            <Text selectable style={[styles.paperText, { color: theme.text }]}>
-              {selectedDoc.content}
-            </Text>
-          </View>
-        </ScrollView>
-      ) : (
-        <View style={{ flex: 1 }}>
-          <View style={styles.clauseControls}>
-            <View style={styles.clauseTypeRow}>
-              <Pressable
-                onPress={() => setClauseType('Preambulatory')}
-                style={[
-                  styles.clauseTypeBtn,
-                  {
-                    backgroundColor:
-                      clauseType === 'Preambulatory'
-                        ? theme.tint
-                        : theme.surface,
-                    borderColor:
-                      clauseType === 'Preambulatory'
-                        ? theme.tint
-                        : theme.border,
-                  },
-                ]}>
                 <Text
                   style={[
-                    styles.clauseTypeText,
-                    {
-                      color:
-                        clauseType === 'Preambulatory'
-                          ? '#FFFFFF'
-                          : theme.text,
-                    },
+                    styles.checklistTitle,
+                    { color: theme.textSecondary },
                   ]}>
-                  Preambulatory (Italic, ,)
+                  UNA-USA FORMATTING CHECKLIST
                 </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => setClauseType('Operative')}
-                style={[
-                  styles.clauseTypeBtn,
-                  {
-                    backgroundColor:
-                      clauseType === 'Operative' ? theme.tint : theme.surface,
-                    borderColor:
-                      clauseType === 'Operative' ? theme.tint : theme.border,
-                  },
-                ]}>
-                <Text
-                  style={[
-                    styles.clauseTypeText,
-                    {
-                      color:
-                        clauseType === 'Operative' ? '#FFFFFF' : theme.text,
-                    },
-                  ]}>
-                  Operative (Underlined, ;)
-                </Text>
-              </Pressable>
+                {selectedDoc.checklist.map((item, idx) => (
+                  <View key={idx} style={styles.checkRow}>
+                    <Text style={[styles.checkMark, { color: theme.success }]}>
+                      ✓
+                    </Text>
+                    <Text style={[styles.checkText, { color: theme.text }]}>
+                      {item}
+                    </Text>
+                  </View>
+                ))}
+              </View>
             </View>
 
-            <TextInput
-              value={clauseSearch}
-              onChangeText={setClauseSearch}
-              placeholder={`Search ${clauseType.toLowerCase()} clauses...`}
-              placeholderTextColor={theme.textSecondary}
+            {/* Right Document Paper Pane */}
+            <View
               style={[
-                styles.searchInput,
+                styles.paperPane,
+                cardShadow(isDark),
                 {
                   backgroundColor: theme.surface,
                   borderColor: theme.border,
-                  color: theme.text,
                 },
-              ]}
-            />
-          </View>
-
-          <ScrollView
-            contentContainerStyle={styles.clauseList}
-            showsVerticalScrollIndicator={false}>
-            {filteredClauses.map((clause) => (
-              <Pressable
-                key={clause.phrase}
-                onPress={() => handleShareClause(clause.phrase)}
+              ]}>
+              <View
                 style={[
-                  styles.clauseCard,
+                  styles.paperToolbar,
+                  { borderBottomColor: theme.border },
+                ]}>
+                <View>
+                  <Text
+                    style={[styles.paperLabel, { color: theme.textSecondary }]}>
+                    ANNOTATED SAMPLE TEMPLATE
+                  </Text>
+                  <Text style={[styles.paperSubTitle, { color: theme.text }]}>
+                    {selectedDoc.title}
+                  </Text>
+                </View>
+                <Pressable
+                  onPress={handleCopyDoc}
+                  style={[
+                    styles.copyDocBtn,
+                    {
+                      backgroundColor: copiedDoc ? theme.success : theme.tint,
+                    },
+                  ]}>
+                  <Text style={styles.copyDocBtnText}>
+                    {copiedDoc
+                      ? 'Copied ✓'
+                      : Platform.OS === 'web'
+                        ? 'Copy Template'
+                        : 'Copy / Share'}
+                  </Text>
+                </Pressable>
+              </View>
+
+              <Text selectable style={[styles.paperText, { color: theme.text }]}>
+                {selectedDoc.content}
+              </Text>
+            </View>
+          </View>
+        ) : (
+          <View>
+            <View style={[styles.clauseToolbar, isWide && styles.clauseToolbarWide]}>
+              <View style={styles.clauseTypeRow}>
+                <Pressable
+                  onPress={() => setClauseType('Preambulatory')}
+                  style={[
+                    styles.clauseTypeBtn,
+                    {
+                      backgroundColor:
+                        clauseType === 'Preambulatory'
+                          ? theme.tint
+                          : theme.surface,
+                      borderColor:
+                        clauseType === 'Preambulatory'
+                          ? theme.tint
+                          : theme.border,
+                    },
+                  ]}>
+                  <Text
+                    style={[
+                      styles.clauseTypeText,
+                      {
+                        color:
+                          clauseType === 'Preambulatory'
+                            ? '#FFFFFF'
+                            : theme.text,
+                      },
+                    ]}>
+                    Preambulatory (Italic, ,)
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => setClauseType('Operative')}
+                  style={[
+                    styles.clauseTypeBtn,
+                    {
+                      backgroundColor:
+                        clauseType === 'Operative' ? theme.tint : theme.surface,
+                      borderColor:
+                        clauseType === 'Operative' ? theme.tint : theme.border,
+                    },
+                  ]}>
+                  <Text
+                    style={[
+                      styles.clauseTypeText,
+                      {
+                        color:
+                          clauseType === 'Operative' ? '#FFFFFF' : theme.text,
+                      },
+                    ]}>
+                    Operative (Underlined, ;)
+                  </Text>
+                </Pressable>
+              </View>
+
+              <TextInput
+                value={clauseSearch}
+                onChangeText={setClauseSearch}
+                placeholder={`Search ${clauseType.toLowerCase()} clauses...`}
+                placeholderTextColor={theme.textSecondary}
+                style={[
+                  styles.searchInput,
+                  isWide && styles.searchInputWide,
                   {
                     backgroundColor: theme.surface,
                     borderColor: theme.border,
+                    color: theme.text,
                   },
-                ]}>
-                <View style={styles.clauseTop}>
-                  <Text
+                ]}
+              />
+            </View>
+
+            <Text style={[styles.clauseHelper, { color: theme.textSecondary }]}>
+              Tap any clause card to copy it with proper UNA-USA punctuation.
+            </Text>
+
+            <View style={[styles.clauseGrid, isWide && styles.clauseGridWide]}>
+              {filteredClauses.map((clause) => {
+                const isCopied = copiedClause === clause.phrase;
+                return (
+                  <Pressable
+                    key={clause.phrase}
+                    onPress={() => handleCopyClause(clause.phrase)}
                     style={[
-                      styles.clausePhrase,
+                      styles.clauseCard,
+                      isDesktop
+                        ? styles.clauseCardDesktop
+                        : isWide
+                          ? styles.clauseCardTablet
+                          : null,
+                      cardShadow(isDark),
                       {
-                        color: theme.tint,
-                        fontStyle:
-                          clause.type === 'Preambulatory' ? 'italic' : 'normal',
-                        textDecorationLine:
-                          clause.type === 'Operative' ? 'underline' : 'none',
+                        backgroundColor: theme.surface,
+                        borderColor: isCopied ? theme.success : theme.border,
                       },
                     ]}>
-                    {clause.phrase}
-                  </Text>
-                  {clause.scOnly && (
-                    <View
-                      style={[
-                        styles.scBadge,
-                        { backgroundColor: theme.warningBg },
-                      ]}>
-                      <Text style={[styles.scBadgeText, { color: theme.warning }]}>
-                        SC Only
+                    <View style={styles.clauseTop}>
+                      <Text
+                        style={[
+                          styles.clausePhrase,
+                          {
+                            color: theme.tint,
+                            fontStyle:
+                              clause.type === 'Preambulatory'
+                                ? 'italic'
+                                : 'normal',
+                            textDecorationLine:
+                              clause.type === 'Operative'
+                                ? 'underline'
+                                : 'none',
+                          },
+                        ]}>
+                        {clause.phrase}
                       </Text>
+                      <View style={styles.clauseBadges}>
+                        {clause.scOnly && (
+                          <View
+                            style={[
+                              styles.scBadge,
+                              { backgroundColor: theme.warningBg },
+                            ]}>
+                            <Text
+                              style={[
+                                styles.scBadgeText,
+                                { color: theme.warning },
+                              ]}>
+                              SC Only
+                            </Text>
+                          </View>
+                        )}
+                        {isCopied && (
+                          <Text
+                            style={[
+                              styles.copiedBadge,
+                              { color: theme.success },
+                            ]}>
+                            Copied ✓
+                          </Text>
+                        )}
+                      </View>
                     </View>
-                  )}
-                </View>
-                <Text style={[styles.clauseHint, { color: theme.textSecondary }]}>
-                  {clause.hint}
-                </Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-        </View>
-      )}
-    </View>
+                    <Text
+                      style={[
+                        styles.clauseHint,
+                        { color: theme.textSecondary },
+                      ]}>
+                      {clause.hint}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        )}
+      </ResponsiveContainer>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  scrollContent: { paddingVertical: 20, paddingBottom: 48 },
+  topBar: { marginBottom: 16, gap: 12 },
+  topBarWide: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 22,
+  },
+  pageTitle: { fontSize: 26, fontWeight: '800', letterSpacing: -0.4 },
+  pageSub: { fontSize: 14, marginTop: 4 },
   segmentWrap: {
     flexDirection: 'row',
-    margin: 16,
-    marginBottom: 10,
     padding: 4,
     borderRadius: 12,
     borderWidth: 1,
+  },
+  segmentWrapWide: {
+    width: 340,
   },
   segmentBtn: {
     flex: 1,
@@ -338,160 +504,134 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     alignItems: 'center',
   },
-  segmentText: {
-    fontSize: 13,
-    fontWeight: '700',
+  segmentText: { fontSize: 13, fontWeight: '700' },
+  splitLayout: { gap: 14 },
+  splitLayoutWide: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 20,
   },
-  scrollContent: {
-    paddingBottom: 32,
+  sidebar: { gap: 12 },
+  sidebarWide: { width: 320 },
+  sidebarLabel: {
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+    marginBottom: 10,
   },
-  docTabs: {
-    paddingHorizontal: 16,
-    gap: 8,
-    marginBottom: 12,
+  docListVertical: { gap: 4 },
+  docNavItem: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 10,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
   },
+  docNavTitle: { fontSize: 14, fontWeight: '700' },
+  docNavTag: { fontSize: 11, fontWeight: '600' },
+  docTabsMobile: { gap: 8, paddingBottom: 4 },
   docChip: {
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 20,
     borderWidth: 1,
   },
-  docChipText: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
+  docChipText: { fontSize: 13, fontWeight: '600' },
   card: {
-    marginHorizontal: 16,
     borderRadius: 14,
     borderWidth: 1,
-    padding: 14,
-    marginBottom: 12,
+    padding: 16,
   },
-  docHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 8,
-    gap: 10,
-  },
-  docTag: {
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.7,
-  },
-  docTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    marginTop: 2,
-  },
-  shareBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
-  },
-  shareBtnText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  whenUsed: {
-    fontSize: 13,
-    lineHeight: 19,
-    marginBottom: 12,
-  },
+  docTag: { fontSize: 11, fontWeight: '800', letterSpacing: 0.7 },
+  docTitle: { fontSize: 18, fontWeight: '800', marginTop: 2, marginBottom: 6 },
+  whenUsed: { fontSize: 13, lineHeight: 19, marginBottom: 12 },
   checklistTitle: {
     fontSize: 11,
     fontWeight: '700',
     letterSpacing: 0.7,
     marginBottom: 6,
   },
-  checkRow: {
-    flexDirection: 'row',
-    marginBottom: 5,
-  },
-  checkMark: {
-    fontWeight: '800',
-    marginRight: 8,
-  },
-  checkText: {
+  checkRow: { flexDirection: 'row', marginBottom: 6 },
+  checkMark: { fontWeight: '800', marginRight: 8 },
+  checkText: { flex: 1, fontSize: 13, lineHeight: 19 },
+  paperPane: {
     flex: 1,
-    fontSize: 13,
-    lineHeight: 19,
-  },
-  paperBox: {
-    marginHorizontal: 16,
-    borderRadius: 14,
+    borderRadius: 16,
     borderWidth: 1,
-    padding: 16,
+    overflow: 'hidden',
   },
-  paperLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.8,
-    marginBottom: 10,
-  },
-  paperText: {
-    fontSize: 13,
-    lineHeight: 20,
-  },
-  clauseControls: {
-    paddingHorizontal: 16,
-  },
-  clauseTypeRow: {
+  paperToolbar: {
     flexDirection: 'row',
-    gap: 8,
-    marginBottom: 10,
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 16,
+    borderBottomWidth: 1,
+    gap: 12,
   },
+  paperLabel: { fontSize: 10, fontWeight: '800', letterSpacing: 0.8 },
+  paperSubTitle: { fontSize: 16, fontWeight: '700', marginTop: 2 },
+  copyDocBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 9,
+  },
+  copyDocBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
+  paperText: {
+    padding: 20,
+    fontSize: 14,
+    lineHeight: 23,
+    fontFamily: Platform.OS === 'web' ? "'JetBrains Mono', monospace" : undefined,
+  },
+  clauseToolbar: { gap: 10, marginBottom: 10 },
+  clauseToolbarWide: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  clauseTypeRow: { flexDirection: 'row', gap: 8 },
   clauseTypeBtn: {
-    flex: 1,
-    paddingVertical: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     borderRadius: 10,
     borderWidth: 1,
     alignItems: 'center',
   },
-  clauseTypeText: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
+  clauseTypeText: { fontSize: 13, fontWeight: '700' },
   searchInput: {
     borderRadius: 12,
     borderWidth: 1,
     paddingHorizontal: 14,
     paddingVertical: 10,
     fontSize: 15,
-    marginBottom: 8,
   },
-  clauseList: {
-    padding: 16,
-    paddingTop: 6,
-    paddingBottom: 32,
+  searchInputWide: { flex: 1, maxWidth: 380 },
+  clauseHelper: { fontSize: 12, marginBottom: 12 },
+  clauseGrid: { gap: 10 },
+  clauseGridWide: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
   },
   clauseCard: {
     borderRadius: 12,
     borderWidth: 1,
-    padding: 12,
-    marginBottom: 8,
+    padding: 14,
+    width: '100%',
   },
+  clauseCardTablet: { width: '48.8%' },
+  clauseCardDesktop: { width: '32.2%' },
   clauseTop: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 4,
+    marginBottom: 5,
+    gap: 8,
   },
-  clausePhrase: {
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  scBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  scBadgeText: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  clauseHint: {
-    fontSize: 13,
-    lineHeight: 18,
-  },
+  clausePhrase: { fontSize: 16, fontWeight: '700', flexShrink: 1 },
+  clauseBadges: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  scBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 },
+  scBadgeText: { fontSize: 10, fontWeight: '700' },
+  copiedBadge: { fontSize: 11, fontWeight: '800' },
+  clauseHint: { fontSize: 13, lineHeight: 18 },
 });
