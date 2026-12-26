@@ -121,7 +121,6 @@ export function NegotiationIllustration({ size = 76 }: IllustrationProps) {
 const styles = StyleSheet.create({
   heroFrame: {
     width: '100%',
-    maxWidth: 440,
     aspectRatio: 16 / 9,
     borderRadius: Radius,
     borderWidth: 1,

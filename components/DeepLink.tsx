@@ -54,9 +54,10 @@ export function DeepLinkList({ links, heading }: DeepLinkListProps) {
 
 interface ReturnBannerProps {
   from?: string;
+  pinned?: boolean;
 }
 
-export function ReturnBanner({ from }: ReturnBannerProps) {
+export function ReturnBanner({ from, pinned = false }: ReturnBannerProps) {
   const scheme = useColorScheme();
   const theme = Colors[scheme];
   const [dismissed, setDismissed] = useState(false);
@@ -67,10 +68,11 @@ export function ReturnBanner({ from }: ReturnBannerProps) {
 
   if (!from || dismissed) return null;
 
-  return (
+  const content = (
     <View
       style={[
         styles.returnWrap,
+        pinned && styles.returnWrapPinned,
         {
           backgroundColor: theme.accentSubtle,
           borderColor: theme.accent,
@@ -94,6 +96,21 @@ export function ReturnBanner({ from }: ReturnBannerProps) {
         style={[styles.dismissBtn, { borderLeftColor: theme.accent }]}>
         <Text style={[styles.dismissText, { color: theme.accent }]}>×</Text>
       </Pressable>
+    </View>
+  );
+
+  if (!pinned) return content;
+
+  return (
+    <View
+      style={[
+        styles.pinnedBar,
+        {
+          backgroundColor: theme.surface,
+          borderBottomColor: theme.border,
+        },
+      ]}>
+      {content}
     </View>
   );
 }
@@ -135,6 +152,14 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     marginBottom: 16,
     overflow: 'hidden',
+  },
+  returnWrapPinned: {
+    marginBottom: 0,
+  },
+  pinnedBar: {
+    borderBottomWidth: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
   },
   returnMainBtn: {
     minHeight: 44,

@@ -38,6 +38,12 @@ const STEP_INLINE_LINKS: Record<string, StepInlineLinks> = {
     ],
   },
   'setting-agenda': {
+    words: [
+      {
+        label: 'See Motion to Set the Agenda exact wording',
+        href: '/motions?item=motion-set-agenda&from=Setting+the+agenda',
+      },
+    ],
     points: [
       {
         label: 'See Point of Parliamentary Inquiry wording',

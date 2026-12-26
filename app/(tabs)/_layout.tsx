@@ -69,7 +69,7 @@ export default function TabLayout() {
         }
         onPress={toggleTheme}
         style={({ pressed }) => ({
-          minHeight: 36,
+          minHeight: 44,
           paddingHorizontal: 10,
           marginHorizontal: 4,
           borderRadius: Radius,
@@ -124,15 +124,20 @@ export default function TabLayout() {
         tabBarLabelStyle: {
           fontFamily: FontFamily.body,
           fontSize: 12,
+          lineHeight: 16,
           fontWeight: '600',
+          marginBottom: 2,
+        },
+        tabBarItemStyle: {
+          paddingVertical: 4,
         },
         tabBarStyle: {
           backgroundColor: theme.surface,
           borderTopColor: theme.border,
           borderTopWidth: 1,
-          height: 62,
-          paddingTop: 6,
-          paddingBottom: 6,
+          height: 68,
+          paddingTop: 4,
+          paddingBottom: 8,
         },
         headerStyle: {
           backgroundColor: theme.surface,
@@ -194,6 +199,9 @@ export default function TabLayout() {
       {/* 3. MOTIONS */}
       <Tabs.Screen
         name="motions"
+        listeners={({ navigation }) => ({
+          tabPress: () => navigation.setParams({ from: undefined }),
+        })}
         options={{
           title: 'Motions',
           headerTitle: 'Points & Motions',
@@ -214,6 +222,9 @@ export default function TabLayout() {
       {/* 4. DOCS */}
       <Tabs.Screen
         name="docs"
+        listeners={({ navigation }) => ({
+          tabPress: () => navigation.setParams({ from: undefined }),
+        })}
         options={{
           title: 'Docs',
           headerTitle: 'Samples & Clauses',
@@ -234,6 +245,9 @@ export default function TabLayout() {
       {/* 5. TIMER */}
       <Tabs.Screen
         name="timer"
+        listeners={({ navigation }) => ({
+          tabPress: () => navigation.setParams({ from: undefined }),
+        })}
         options={{
           title: 'Timer',
           headerTitle: 'Chair & Timer',
@@ -254,6 +268,9 @@ export default function TabLayout() {
       {/* 6. RULES (last item on the right) */}
       <Tabs.Screen
         name="rules"
+        listeners={({ navigation }) => ({
+          tabPress: () => navigation.setParams({ from: undefined }),
+        })}
         options={{
           title: 'Rules',
           headerTitle: 'Rules of Procedure',

@@ -174,13 +174,14 @@ export default function DocsScreen() {
   };
 
   return (
-    <ScrollView
-      ref={scrollRef}
-      style={[styles.screen, { backgroundColor: theme.background }]}
-      contentContainerStyle={styles.scrollContent}
-      showsVerticalScrollIndicator={false}>
-      <ResponsiveContainer maxWidth={1080}>
-        <ReturnBanner from={from} />
+    <View style={[styles.screen, { backgroundColor: theme.background }]}>
+      <ReturnBanner from={from} pinned />
+      <ScrollView
+        ref={scrollRef}
+        style={styles.screen}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}>
+        <ResponsiveContainer maxWidth={1080}>
 
         {/* Editorial Header + Segmented Switch */}
         <View
@@ -543,10 +544,8 @@ export default function DocsScreen() {
                   const clauseKey = `${clause.type}::${clause.phrase}`;
                   const pinned = isClausePinned(clauseKey);
                   return (
-                    <Pressable
+                    <View
                       key={clause.phrase}
-                      accessibilityRole="button"
-                      onPress={() => handleCopyClause(clause.phrase)}
                       style={[
                         styles.clauseCard,
                         isDesktop
@@ -562,93 +561,97 @@ export default function DocsScreen() {
                         },
                       ]}>
                       <View style={styles.clauseTop}>
-                        <Text
-                          style={[
-                            styles.clausePhrase,
-                            {
-                              color: theme.accent,
-                              fontStyle:
-                                clause.type === 'Preambulatory'
-                                  ? 'italic'
-                                  : 'normal',
-                              textDecorationLine:
-                                clause.type === 'Operative'
-                                  ? 'underline'
-                                  : 'none',
-                            },
-                          ]}>
-                          {clause.phrase}
-                        </Text>
-                        <View style={styles.clauseBadges}>
-                          {clause.scOnly && (
-                            <View
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`Copy ${clause.phrase}`}
+                          onPress={() => handleCopyClause(clause.phrase)}
+                          style={styles.clauseCopyArea}>
+                          <View style={styles.clausePhraseRow}>
+                            <Text
                               style={[
-                                styles.scBadge,
+                                styles.clausePhrase,
                                 {
-                                  backgroundColor: theme.warningAmberBg,
-                                  borderColor: theme.warningAmber,
+                                  color: theme.accent,
+                                  fontStyle:
+                                    clause.type === 'Preambulatory'
+                                      ? 'italic'
+                                      : 'normal',
+                                  textDecorationLine:
+                                    clause.type === 'Operative'
+                                      ? 'underline'
+                                      : 'none',
                                 },
                               ]}>
+                              {clause.phrase}
+                            </Text>
+                            {clause.scOnly && (
+                              <View
+                                style={[
+                                  styles.scBadge,
+                                  {
+                                    backgroundColor: theme.warningAmberBg,
+                                    borderColor: theme.warningAmber,
+                                  },
+                                ]}>
+                                <Text
+                                  style={[
+                                    styles.scBadgeText,
+                                    { color: theme.warningAmber },
+                                  ]}>
+                                  SC Only
+                                </Text>
+                              </View>
+                            )}
+                            {isCopied && (
                               <Text
                                 style={[
-                                  styles.scBadgeText,
-                                  { color: theme.warningAmber },
+                                  styles.copiedBadge,
+                                  { color: theme.forGreen },
                                 ]}>
-                                SC Only
+                                Copied
                               </Text>
-                            </View>
-                          )}
-                          {isCopied && (
-                            <Text
-                              style={[
-                                styles.copiedBadge,
-                                { color: theme.forGreen },
-                              ]}>
-                              Copied
-                            </Text>
-                          )}
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel={
-                              pinned ? 'Unpin clause' : 'Pin clause to kit'
-                            }
-                            onPress={(e) => {
-                              e.stopPropagation?.();
-                              togglePinnedClause(clauseKey);
-                            }}
+                            )}
+                          </View>
+                          <Text
                             style={[
-                              styles.pinMiniBtn,
+                              styles.clauseHint,
+                              { color: theme.textSecondary },
+                            ]}>
+                            {clause.hint}
+                          </Text>
+                        </Pressable>
+
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            pinned ? 'Unpin clause' : 'Pin clause to kit'
+                          }
+                          onPress={() => togglePinnedClause(clauseKey)}
+                          style={[
+                            styles.pinMiniBtn,
+                            {
+                              borderColor: pinned
+                                ? theme.forGreen
+                                : theme.border,
+                              backgroundColor: pinned
+                                ? theme.forGreenBg
+                                : theme.background,
+                            },
+                          ]}>
+                          <Text
+                            style={[
+                              styles.pinMiniText,
                               {
-                                borderColor: pinned
+                                color: pinned
                                   ? theme.forGreen
-                                  : theme.border,
-                                backgroundColor: pinned
-                                  ? theme.forGreenBg
-                                  : theme.background,
+                                  : theme.textSecondary,
                               },
                             ]}>
-                            <Text
-                              style={[
-                                styles.pinMiniText,
-                                {
-                                  color: pinned
-                                    ? theme.forGreen
-                                    : theme.textSecondary,
-                                },
-                              ]}>
-                              {pinned ? 'Pinned' : 'Pin'}
-                            </Text>
-                          </Pressable>
-                        </View>
+                            {pinned ? 'Pinned' : 'Pin'}
+                          </Text>
+                        </Pressable>
                       </View>
-                      <Text
-                        style={[
-                          styles.clauseHint,
-                          { color: theme.textSecondary },
-                        ]}>
-                        {clause.hint}
-                      </Text>
-                    </Pressable>
+                    </View>
                   );
                 })}
               </View>
@@ -656,7 +659,8 @@ export default function DocsScreen() {
           </View>
         )}
       </ResponsiveContainer>
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }
 
@@ -708,7 +712,7 @@ const styles = StyleSheet.create({
   },
   segmentBtn: {
     flex: 1,
-    minHeight: 40,
+    minHeight: 44,
     borderRadius: 4,
     alignItems: 'center',
     justifyContent: 'center',
@@ -874,9 +878,20 @@ const styles = StyleSheet.create({
   clauseCardDesktop: { width: '32.2%' },
   clauseTop: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
-    gap: 8,
+    gap: 10,
+  },
+  clauseCopyArea: {
+    flex: 1,
+    minHeight: 44,
+    gap: 4,
+  },
+  clausePhraseRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
   },
   clausePhrase: {
     fontFamily: FontFamily.heading,
@@ -884,7 +899,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     flexShrink: 1,
   },
-  clauseBadges: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   scBadge: {
     paddingHorizontal: 7,
     paddingVertical: 2,
@@ -907,14 +921,17 @@ const styles = StyleSheet.create({
     lineHeight: 22,
   },
   pinMiniBtn: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 4,
+    minHeight: 44,
+    minWidth: 64,
+    paddingHorizontal: 10,
+    borderRadius: Radius,
     borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   pinMiniText: {
     fontFamily: FontFamily.mono,
-    fontSize: 11,
+    fontSize: TypeScale.caption,
     fontWeight: '700',
   },
 });

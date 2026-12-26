@@ -112,8 +112,8 @@ export default function MotionsScreen() {
           animated: true,
         });
       }
-    }, 180);
-    const t2 = setTimeout(() => setHighlightedId(null), 2200);
+    }, 300);
+    const t2 = setTimeout(() => setHighlightedId(null), 2600);
     return () => {
       clearTimeout(t1);
       clearTimeout(t2);
@@ -152,13 +152,14 @@ export default function MotionsScreen() {
   };
 
   return (
-    <ScrollView
-      ref={scrollRef}
-      style={[styles.screen, { backgroundColor: theme.background }]}
-      contentContainerStyle={styles.scrollContent}
-      showsVerticalScrollIndicator={false}>
-      <ResponsiveContainer maxWidth={860}>
-        <ReturnBanner from={from} />
+    <View style={[styles.screen, { backgroundColor: theme.background }]}>
+      <ReturnBanner from={from} pinned />
+      <ScrollView
+        ref={scrollRef}
+        style={styles.screen}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}>
+        <ResponsiveContainer maxWidth={860}>
         {/* Header */}
         <View style={[styles.header, { borderBottomColor: theme.border }]}>
           <Text style={[styles.eyebrow, { color: theme.textSecondary }]}>
@@ -580,7 +581,8 @@ export default function MotionsScreen() {
           and debate rules differ slightly between conferences.
         </Text>
       </ResponsiveContainer>
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }
 

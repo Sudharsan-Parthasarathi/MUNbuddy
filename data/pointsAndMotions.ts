@@ -248,11 +248,32 @@ export const POINTS_AND_MOTIONS: PointOrMotion[] = [
     voteRequired: 'Simple Majority (50% + 1)',
   },
   {
+    id: 'motion-set-agenda',
+    name: 'Motion to Set the Agenda',
+    kind: 'Motion',
+    precedence: 12,
+    precedenceLabel: '#12 (Opens debate on Topic A or B)',
+    purpose:
+      'Used in two-topic committees right after the first Roll Call to choose which topic the committee will debate first.',
+    whenAllowed:
+      'Immediately after the opening Roll Call of a two-topic committee, before formal debate begins.',
+    formalWording:
+      '“The delegation of [Country] motions to set the agenda to Topic [A/B]: [Full Topic Name].”',
+    filledExample:
+      '“The delegation of Japan motions to set the agenda to Topic A: Securing Critical Infrastructure Against State-Sponsored Cyber Operations.”',
+    chairResponse:
+      '“That motion is in order. Are there any seconds? Seeing a second, the Chair will hear two speakers for and two speakers against setting the agenda to Topic A, followed by a simple majority procedural vote.”',
+    interruptible: false,
+    secondRequired: true,
+    debatable: '2 For / 2 Against',
+    voteRequired: 'Simple Majority (50% + 1)',
+  },
+  {
     id: 'motion-introduce-dr',
     name: 'Motion to Introduce a Draft Resolution',
     kind: 'Motion',
-    precedence: 12,
-    precedenceLabel: '#12 (Brings paper to the floor)',
+    precedence: 13,
+    precedenceLabel: '#13 (Brings paper to the floor)',
     purpose:
       'Formally brings a Chair-approved Draft Resolution onto the floor so delegates are allowed to refer to it by name and debate its clauses.',
     whenAllowed:
@@ -272,8 +293,8 @@ export const POINTS_AND_MOTIONS: PointOrMotion[] = [
     id: 'motion-divide-question',
     name: 'Motion to Divide the Question',
     kind: 'Motion',
-    precedence: 13,
-    precedenceLabel: '#13 (Voting procedure motion)',
+    precedence: 14,
+    precedenceLabel: '#14 (Voting procedure motion)',
     purpose:
       'Splits a Draft Resolution during Voting Procedure so the committee votes separately on one or more controversial operative clauses.',
     whenAllowed:
@@ -293,8 +314,8 @@ export const POINTS_AND_MOTIONS: PointOrMotion[] = [
     id: 'motion-roll-call-vote',
     name: 'Motion for a Roll Call Vote',
     kind: 'Motion',
-    precedence: 14,
-    precedenceLabel: '#14 (Voting procedure motion)',
+    precedence: 15,
+    precedenceLabel: '#15 (Voting procedure motion)',
     purpose:
       'Asks the Chair to call every country individually by name so each nation’s vote is recorded—and lets delegates use "Pass" or "Yes/No with Rights".',
     whenAllowed:
@@ -314,8 +335,8 @@ export const POINTS_AND_MOTIONS: PointOrMotion[] = [
     id: 'motion-reorder-drs',
     name: 'Motion to Reorder Draft Resolutions',
     kind: 'Motion',
-    precedence: 15,
-    precedenceLabel: '#15 (Voting procedure motion)',
+    precedence: 16,
+    precedenceLabel: '#16 (Voting procedure motion)',
     purpose:
       'Changes the order in which Draft Resolutions are voted on (by default, resolutions are voted on in the order they were introduced).',
     whenAllowed:
@@ -335,8 +356,8 @@ export const POINTS_AND_MOTIONS: PointOrMotion[] = [
     id: 'motion-appeal-chair',
     name: 'Motion to Appeal the Decision of the Chair',
     kind: 'Motion',
-    precedence: 16,
-    precedenceLabel: '#16 (Last resort procedural motion)',
+    precedence: 17,
+    precedenceLabel: '#17 (Last resort procedural motion)',
     purpose:
       'Formally challenges a procedural ruling made by the Chair when a delegate believes it breaks the Rules of Procedure.',
     whenAllowed:

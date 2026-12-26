@@ -426,7 +426,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
   },
   smallLinkBtn: {
-    minHeight: 40,
+    minHeight: 44,
     justifyContent: 'center',
   },
   smallLinkText: {

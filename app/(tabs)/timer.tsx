@@ -328,20 +328,21 @@ export default function LiveCommitteeDashboardScreen() {
   }, [targetPreset, targetFocus]);
 
   return (
-    <ScrollView
-      ref={scrollRef}
-      style={[styles.screen, { backgroundColor: theme.background }]}
-      contentContainerStyle={styles.scrollContent}
-      showsVerticalScrollIndicator={false}>
-      <Animated.View
-        style={[
-          styles.container,
-          {
-            opacity: screenOpacity,
-            paddingHorizontal: isThreeCol || isTwoCol ? 24 : 16,
-          },
-        ]}>
-        <ReturnBanner from={from} />
+    <View style={[styles.screen, { backgroundColor: theme.background }]}>
+      <ReturnBanner from={from} pinned />
+      <ScrollView
+        ref={scrollRef}
+        style={styles.screen}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}>
+        <Animated.View
+          style={[
+            styles.container,
+            {
+              opacity: screenOpacity,
+              paddingHorizontal: isThreeCol || isTwoCol ? 24 : 16,
+            },
+          ]}>
         {/* Editorial Left-Aligned Header */}
         <View style={[styles.headerRow, { borderBottomColor: theme.border }]}>
           <View style={styles.headerText}>
@@ -644,7 +645,7 @@ export default function LiveCommitteeDashboardScreen() {
                             styles.countryPillName,
                             { color: theme.text },
                           ]}>
-                          {del.name.split(' ').slice(-1)[0]}
+                          {del.shortName ?? del.name}
                         </Text>
                       </Pressable>
                     );
@@ -1147,7 +1148,8 @@ export default function LiveCommitteeDashboardScreen() {
           </View>
         )}
       </Animated.View>
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }
 
@@ -1194,7 +1196,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: Radius,
     paddingHorizontal: 12,
-    minHeight: 36,
+    minHeight: 44,
   },
   statusDot: {
     width: 8,
@@ -1482,8 +1484,8 @@ const styles = StyleSheet.create({
     fontSize: TypeScale.caption,
   },
   mutePill: {
-    minHeight: 36,
-    paddingHorizontal: 10,
+    minHeight: 44,
+    paddingHorizontal: 12,
     borderWidth: 1,
     borderRadius: Radius,
     justifyContent: 'center',

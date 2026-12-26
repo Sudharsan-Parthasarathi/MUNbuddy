@@ -7,6 +7,7 @@ import React, {
   useState,
 } from 'react';
 import { Platform, useColorScheme as useSystemColorScheme } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 
@@ -55,21 +56,19 @@ const AppPreferencesContext = createContext<AppPreferencesContextValue | null>(
   null
 );
 
-function readWebStorage(key: string): string | null {
-  if (Platform.OS !== 'web' || typeof window === 'undefined') return null;
+async function readStorage(key: string): Promise<string | null> {
   try {
-    return window.localStorage.getItem(key);
+    return await AsyncStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
-function writeWebStorage(key: string, value: string) {
-  if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+async function writeStorage(key: string, value: string): Promise<void> {
   try {
-    window.localStorage.setItem(key, value);
+    await AsyncStorage.setItem(key, value);
   } catch {
-    // ignore storage quota errors
+    // ignore storage errors
   }
 }
 
@@ -84,33 +83,43 @@ export function AppPreferencesProvider({
   const [kit, setKit] = useState<ConferenceKitData>(DEFAULT_KIT);
 
   useEffect(() => {
-    const savedTheme = readWebStorage(STORAGE_THEME_KEY);
-    if (
-      savedTheme === 'light' ||
-      savedTheme === 'dark' ||
-      savedTheme === 'system'
-    ) {
-      setThemePrefState(savedTheme);
-    }
+    let active = true;
+    (async () => {
+      const [savedTheme, savedKit] = await Promise.all([
+        readStorage(STORAGE_THEME_KEY),
+        readStorage(STORAGE_KIT_KEY),
+      ]);
+      if (!active) return;
 
-    const savedKit = readWebStorage(STORAGE_KIT_KEY);
-    if (savedKit) {
-      try {
-        const parsed = JSON.parse(savedKit) as Partial<ConferenceKitData>;
-        setKit((prev) => ({
-          ...prev,
-          ...parsed,
-          pinnedMotions: Array.isArray(parsed.pinnedMotions)
-            ? parsed.pinnedMotions
-            : prev.pinnedMotions,
-          pinnedClauses: Array.isArray(parsed.pinnedClauses)
-            ? parsed.pinnedClauses
-            : prev.pinnedClauses,
-        }));
-      } catch {
-        // ignore malformed saved kit
+      if (
+        savedTheme === 'light' ||
+        savedTheme === 'dark' ||
+        savedTheme === 'system'
+      ) {
+        setThemePrefState(savedTheme);
       }
-    }
+
+      if (savedKit) {
+        try {
+          const parsed = JSON.parse(savedKit) as Partial<ConferenceKitData>;
+          setKit((prev) => ({
+            ...prev,
+            ...parsed,
+            pinnedMotions: Array.isArray(parsed.pinnedMotions)
+              ? parsed.pinnedMotions
+              : prev.pinnedMotions,
+            pinnedClauses: Array.isArray(parsed.pinnedClauses)
+              ? parsed.pinnedClauses
+              : prev.pinnedClauses,
+          }));
+        } catch {
+          // ignore malformed saved kit
+        }
+      }
+    })();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const resolvedScheme: 'light' | 'dark' =
@@ -129,22 +138,25 @@ export function AppPreferencesProvider({
 
   const setThemePreference = useCallback((pref: ThemePreference) => {
     setThemePrefState(pref);
-    writeWebStorage(STORAGE_THEME_KEY, pref);
+    void writeStorage(STORAGE_THEME_KEY, pref);
   }, []);
 
   const toggleTheme = useCallback(() => {
     const next: ThemePreference = resolvedScheme === 'dark' ? 'light' : 'dark';
     setThemePrefState(next);
-    writeWebStorage(STORAGE_THEME_KEY, next);
+    void writeStorage(STORAGE_THEME_KEY, next);
   }, [resolvedScheme]);
 
-  const persistKit = useCallback((updater: (prev: ConferenceKitData) => ConferenceKitData) => {
-    setKit((prev) => {
-      const next = updater(prev);
-      writeWebStorage(STORAGE_KIT_KEY, JSON.stringify(next));
-      return next;
-    });
-  }, []);
+  const persistKit = useCallback(
+    (updater: (prev: ConferenceKitData) => ConferenceKitData) => {
+      setKit((prev) => {
+        const next = updater(prev);
+        void writeStorage(STORAGE_KIT_KEY, JSON.stringify(next));
+        return next;
+      });
+    },
+    []
+  );
 
   const updateKitProfile = useCallback(
     (
