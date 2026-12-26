@@ -62,7 +62,13 @@ const FOUR_STEPS = [
   },
 ];
 
-const UN_MORE_POINTS = [
+interface DetailPoint {
+  label: string;
+  text: string;
+  links?: CrossLinkItem[];
+}
+
+const UN_MORE_POINTS: DetailPoint[] = [
   {
     label: 'Why it was founded',
     text: 'The UN officially began on October 24, 1945, right after World War II. Fifty-one founding countries signed the UN Charter to prevent future global wars and build peaceful cooperation.',
@@ -81,7 +87,7 @@ const UN_MORE_POINTS = [
   },
 ];
 
-const MUN_MORE_POINTS = [
+const MUN_MORE_POINTS: DetailPoint[] = [
   {
     label: 'Representing policy, not yourself',
     text: 'In MUN, you do not argue your own personal opinion. Even if you personally disagree with your assigned country, your job is to research its real government stance, history, and allies—just like a real diplomat.',
@@ -93,14 +99,38 @@ const MUN_MORE_POINTS = [
   {
     label: 'How a conference weekend unfolds',
     text: 'Conferences usually run 1 to 3 days across several timed sessions. You take turns giving 60–90 second speeches, form groups with allied countries during informal breaks (called caucuses), write a shared written plan (called a Draft Resolution), and vote on it at the end.',
+    links: [
+      {
+        label: 'See Moderated & Unmoderated Caucuses',
+        href: '/flow/motions-caucuses',
+      },
+      {
+        label: 'See sample Draft Resolution',
+        href: '/docs?doc=draft-resolution&from=Home',
+      },
+    ],
   },
   {
     label: 'What beginners prepare beforehand',
     text: 'Before arriving, you read a short Background Guide from the conference, research your country, and usually write a 1–2 page summary called a Position Paper. Most conferences ask for formal clothing (Western Business Attire).',
+    links: [
+      {
+        label: 'See sample Background Guide',
+        href: '/docs?doc=background-guide&from=Home',
+      },
+      {
+        label: 'See sample Position Paper',
+        href: '/docs?doc=position-paper&from=Home',
+      },
+      {
+        label: 'See Dress Code & MUN Glossary',
+        href: '/glossary?item=wba',
+      },
+    ],
   },
 ];
 
-const ROOM_MORE_POINTS = [
+const ROOM_MORE_POINTS: DetailPoint[] = [
   {
     label: 'Chair (Head of the Dais)',
     text: 'Sits at the front table (the Dais) with a gavel. The Chair calls on speakers, enforces the Rules of Procedure, and runs votes. The Chair stays neutral and never votes.',
@@ -108,14 +138,32 @@ const ROOM_MORE_POINTS = [
   {
     label: 'Vice-Chair & Rapporteur',
     text: 'Sit beside the Chair at the front desk. They run the countdown timer, maintain the Speakers’ List, verify that Draft Resolutions have enough signatures, and help count votes.',
+    links: [
+      {
+        label: "See General Speakers' List step",
+        href: '/flow/gsl',
+      },
+    ],
   },
   {
     label: 'Delegates (Sponsors & Signatories)',
     text: 'Students representing countries. Delegates who write a Draft Resolution are called Sponsors; delegates who simply want to see it debated are called Signatories (signing does not force you to vote Yes).',
+    links: [
+      {
+        label: 'See Sponsors vs. Signatories rule',
+        href: '/rules?item=sponsors-signatories&from=Home',
+      },
+    ],
   },
   {
     label: 'Pages / Admin Staff',
     text: 'Because talking out loud while someone is giving a speech is not allowed, Pages quietly walk around the room carrying folded written notes between delegates or up to the Dais.',
+    links: [
+      {
+        label: 'See sample Committee Note',
+        href: '/docs?doc=committee-note&from=Home',
+      },
+    ],
   },
   {
     label: 'Press Corps (at larger conferences)',
@@ -197,7 +245,7 @@ export default function HomeScreen() {
     setScrollProgress(ratio);
   };
 
-  const renderDetailBox = (items: { label: string; text: string }[]) => (
+  const renderDetailBox = (items: DetailPoint[]) => (
     <View
       style={[
         styles.detailBox,
@@ -224,6 +272,7 @@ export default function HomeScreen() {
           <Text style={[styles.detailText, { color: theme.textSecondary }]}>
             {item.text}
           </Text>
+          {item.links ? <DeepLinkList links={item.links} /> : null}
         </View>
       ))}
     </View>
@@ -300,32 +349,7 @@ export default function HomeScreen() {
                 work with other students to find a shared plan.
               </Text>
 
-              {moreMUN && (
-                <>
-                  {renderDetailBox(MUN_MORE_POINTS)}
-                  <DeepLinkList
-                    heading="SEE WHAT THESE LOOK LIKE"
-                    links={[
-                      {
-                        label: 'See sample Background Guide',
-                        href: '/docs?doc=background-guide&from=Home',
-                      },
-                      {
-                        label: 'See sample Position Paper',
-                        href: '/docs?doc=position-paper&from=Home',
-                      },
-                      {
-                        label: 'See Moderated & Unmoderated Caucuses',
-                        href: '/flow/motions-caucuses',
-                      },
-                      {
-                        label: 'See Dress Code & MUN Glossary',
-                        href: '/glossary?item=wba',
-                      },
-                    ]}
-                  />
-                </>
-              )}
+              {moreMUN && renderDetailBox(MUN_MORE_POINTS)}
 
               <Pressable
                 accessibilityRole="button"
@@ -440,28 +464,7 @@ export default function HomeScreen() {
                 </View>
               </View>
 
-              {moreRoom && (
-                <>
-                  {renderDetailBox(ROOM_MORE_POINTS)}
-                  <DeepLinkList
-                    heading="GO DEEPER"
-                    links={[
-                      {
-                        label: 'See Sponsors vs. Signatories rule',
-                        href: '/rules?item=sponsors-signatories&from=Home',
-                      },
-                      {
-                        label: 'See sample Committee Note',
-                        href: '/docs?doc=committee-note&from=Home',
-                      },
-                      {
-                        label: "See General Speakers' List step",
-                        href: '/flow/gsl',
-                      },
-                    ]}
-                  />
-                </>
-              )}
+              {moreRoom && renderDetailBox(ROOM_MORE_POINTS)}
 
               <Pressable
                 accessibilityRole="button"

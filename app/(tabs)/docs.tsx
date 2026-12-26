@@ -363,6 +363,10 @@ export default function DocsScreen() {
                     </Text>
                   </View>
                 ))}
+
+                {DOC_OUTGOING_LINKS[selectedDoc.id] && (
+                  <DeepLinkList links={DOC_OUTGOING_LINKS[selectedDoc.id]} />
+                )}
               </View>
             </View>
 
@@ -415,15 +419,6 @@ export default function DocsScreen() {
               <Text selectable style={[styles.paperText, { color: theme.text }]}>
                 {selectedDoc.content}
               </Text>
-
-              {DOC_OUTGOING_LINKS[selectedDoc.id] && (
-                <View style={{ paddingHorizontal: 20, paddingBottom: 20 }}>
-                  <DeepLinkList
-                    heading="RELATED RULES & TOOLS"
-                    links={DOC_OUTGOING_LINKS[selectedDoc.id]}
-                  />
-                </View>
-              )}
             </View>
           </View>
         ) : (

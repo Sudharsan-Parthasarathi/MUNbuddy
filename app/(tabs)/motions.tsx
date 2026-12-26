@@ -446,6 +446,9 @@ export default function MotionsScreen() {
                         <Text style={[styles.bodyText, { color: theme.text }]}>
                           {item.whenAllowed}
                         </Text>
+                        {MOTION_OUTGOING_LINKS[item.id] && (
+                          <DeepLinkList links={MOTION_OUTGOING_LINKS[item.id]} />
+                        )}
                       </View>
 
                       {/* Formal Wording + Copy */}
@@ -547,10 +550,6 @@ export default function MotionsScreen() {
                           {item.chairResponse}
                         </Text>
                       </View>
-
-                      {MOTION_OUTGOING_LINKS[item.id] && (
-                        <DeepLinkList links={MOTION_OUTGOING_LINKS[item.id]} />
-                      )}
                     </View>
                   )}
                 </View>

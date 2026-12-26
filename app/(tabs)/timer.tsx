@@ -769,6 +769,15 @@ export default function LiveCommitteeDashboardScreen() {
                 </View>
               )}
 
+              <DeepLinkList
+                links={[
+                  {
+                    label: 'See Quorum Thresholds rule',
+                    href: '/rules?item=quorum&from=Timer',
+                  },
+                ]}
+              />
+
               {/* Live Substantive Vote Tally */}
               <View
                 style={[
@@ -1041,10 +1050,6 @@ export default function LiveCommitteeDashboardScreen() {
 
                 <DeepLinkList
                   links={[
-                    {
-                      label: 'See Quorum Thresholds rule',
-                      href: '/rules?item=quorum&from=Timer',
-                    },
                     {
                       label: 'See Procedural vs. Substantive Votes rule',
                       href: '/rules?item=procedural-vs-substantive&from=Timer',
