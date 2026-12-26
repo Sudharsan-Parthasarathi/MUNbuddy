@@ -1,252 +1,179 @@
 import React, { useState } from 'react';
-import { Link } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { router } from 'expo-router';
+import {
+  LayoutAnimation,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  UIManager,
+  View,
+} from 'react-native';
 
 import Colors from '@/constants/Colors';
+import { FontFamily, Radius, TypeScale } from '@/constants/Typography';
 import { useColorScheme } from '@/components/useColorScheme';
-import {
-  cardShadow,
-  ResponsiveContainer,
-  useResponsive,
-} from '@/components/ResponsiveContainer';
-import { FLOW_OF_DEBATE } from '@/data/flowOfDebate';
-import { copyOrShareText } from '@/utils/clipboard';
+import { ResponsiveContainer } from '@/components/ResponsiveContainer';
+import { DiplomaticButton } from '@/components/DiplomaticButton';
+import { HOME_SECTIONS, RELIABLE_SOURCES } from '@/data/homeContent';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 
-export default function FlowScreen() {
-  const colorScheme = useColorScheme();
-  const theme = Colors[colorScheme];
-  const isDark = colorScheme === 'dark';
-  const { isWide } = useResponsive();
+if (
+  Platform.OS === 'android' &&
+  UIManager.setLayoutAnimationEnabledExperimental
+) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
 
-  const [expandedSteps, setExpandedSteps] = useState<number[]>(
-    isWide ? FLOW_OF_DEBATE.map((s) => s.step) : [1]
-  );
-  const [copiedStep, setCopiedStep] = useState<number | null>(null);
+export default function HomeScreen() {
+  const scheme = useColorScheme();
+  const theme = Colors[scheme];
+  const reducedMotion = useReducedMotion();
+  const [expandedIds, setExpandedIds] = useState<string[]>([]);
+  const [showSources, setShowSources] = useState(false);
 
-  const allExpanded = expandedSteps.length === FLOW_OF_DEBATE.length;
-
-  const toggleStep = (step: number) => {
-    setExpandedSteps((prev) =>
-      prev.includes(step) ? prev.filter((s) => s !== step) : [...prev, step]
-    );
-  };
-
-  const toggleAll = () => {
-    setExpandedSteps(allExpanded ? [] : FLOW_OF_DEBATE.map((s) => s.step));
-  };
-
-  const handleCopyScript = async (step: number, title: string, script: string) => {
-    const ok = await copyOrShareText(script, title);
-    if (ok) {
-      setCopiedStep(step);
-      setTimeout(() => setCopiedStep(null), 1800);
+  const toggleSection = (id: string) => {
+    if (!reducedMotion && Platform.OS !== 'web') {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     }
+    setExpandedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
   };
 
   return (
     <ScrollView
-      style={[styles.container, { backgroundColor: theme.background }]}
+      style={[styles.screen, { backgroundColor: theme.background }]}
       contentContainerStyle={styles.scrollContent}
       showsVerticalScrollIndicator={false}>
-      <ResponsiveContainer>
-        {/* Hero Banner */}
+      <ResponsiveContainer maxWidth={820}>
+        {/* Left-aligned Editorial Heading */}
+        <View style={[styles.header, { borderBottomColor: theme.border }]}>
+          <Text style={[styles.eyebrow, { color: theme.textSecondary }]}>
+            BEGINNER GUIDE · UNA-USA PROCEDURE
+          </Text>
+          <Text style={[styles.heading, { color: theme.text }]}>
+            Welcome to MUN
+          </Text>
+          <Text style={[styles.lead, { color: theme.textSecondary }]}>
+            Everything a first-time delegate needs to understand Model United
+            Nations in plain English.
+          </Text>
+        </View>
+
+        {/* Scannable Hairline-Divided Sections */}
         <View
           style={[
-            styles.hero,
-            isWide && styles.heroWide,
-            { backgroundColor: '#0B3B6E' },
-            cardShadow(isDark),
+            styles.listSurface,
+            { backgroundColor: theme.surface, borderColor: theme.border },
           ]}>
-          <View style={styles.heroLeft}>
-            <View style={styles.heroBadgeRow}>
-              <Text style={styles.heroBadge}>UNA-USA PROCEDURE</Text>
-              <View style={styles.dot} />
-              <Text style={styles.heroBadge}>100% OFFLINE</Text>
-            </View>
-            <Text style={[styles.heroTitle, isWide && styles.heroTitleWide]}>
-              Flow of Debate
-            </Text>
-            <Text style={styles.heroSubtitle}>
-              Your pocket diplomatic handbook for every stage of a UNA-USA Model
-              United Nations committee — from Roll Call to Final Voting.
-            </Text>
-
-            <View style={styles.quickLinksRow}>
-              <Link href="/motions" asChild>
-                <Pressable style={styles.heroCtaPrimary}>
-                  <Text style={styles.heroCtaPrimaryText}>Points & Motions →</Text>
-                </Pressable>
-              </Link>
-              <Link href="/docs" asChild>
-                <Pressable style={styles.heroCtaSecondary}>
-                  <Text style={styles.heroCtaSecondaryText}>Sample Docs & Clauses</Text>
-                </Pressable>
-              </Link>
-              <Link href="/timer" asChild>
-                <Pressable style={styles.heroCtaSecondary}>
-                  <Text style={styles.heroCtaSecondaryText}>Open Timer</Text>
-                </Pressable>
-              </Link>
-            </View>
-          </View>
-
-          <View style={[styles.statsGrid, isWide && styles.statsGridWide]}>
-            <View style={styles.statTile}>
-              <Text style={styles.statNumber}>8</Text>
-              <Text style={styles.statLabel}>Debate Stages</Text>
-            </View>
-            <View style={styles.statTile}>
-              <Text style={styles.statNumber}>16</Text>
-              <Text style={styles.statLabel}>Points & Motions</Text>
-            </View>
-            <View style={styles.statTile}>
-              <Text style={styles.statNumber}>6</Text>
-              <Text style={styles.statLabel}>Sample Docs</Text>
-            </View>
-            <View style={styles.statTile}>
-              <Text style={styles.statNumber}>83</Text>
-              <Text style={styles.statLabel}>UN Clauses</Text>
-            </View>
-          </View>
-        </View>
-
-        {/* Section Bar */}
-        <View style={styles.sectionHeader}>
-          <View>
-            <Text style={[styles.sectionTitle, { color: theme.text }]}>
-              Committee Timeline
-            </Text>
-            <Text style={[styles.sectionSub, { color: theme.textSecondary }]}>
-              Tap any stage to expand key actions and exact committee scripts
-            </Text>
-          </View>
-          <Pressable
-            onPress={toggleAll}
-            style={[
-              styles.toggleAllBtn,
-              { backgroundColor: theme.surface, borderColor: theme.border },
-            ]}>
-            <Text style={[styles.toggleAllText, { color: theme.tint }]}>
-              {allExpanded ? 'Collapse All' : 'Expand All'}
-            </Text>
-          </Pressable>
-        </View>
-
-        {/* Responsive Stages Grid */}
-        <View style={[styles.grid, isWide && styles.gridWide]}>
-          {FLOW_OF_DEBATE.map((stage) => {
-            const isOpen = expandedSteps.includes(stage.step);
-            const isCopied = copiedStep === stage.step;
+          {HOME_SECTIONS.map((section, idx) => {
+            const isOpen = expandedIds.includes(section.id);
             return (
-              <Pressable
-                key={stage.step}
-                onPress={() => toggleStep(stage.step)}
+              <View
+                key={section.id}
                 style={[
-                  styles.card,
-                  isWide && styles.cardWide,
-                  cardShadow(isDark),
-                  {
-                    backgroundColor: theme.surface,
-                    borderColor: isOpen ? theme.tint : theme.border,
+                  styles.sectionRow,
+                  idx > 0 && {
+                    borderTopWidth: 1,
+                    borderTopColor: theme.border,
                   },
                 ]}>
-                <View style={styles.cardHeader}>
-                  <View style={[styles.stepBadge, { backgroundColor: theme.tint }]}>
-                    <Text style={styles.stepBadgeText}>{stage.step}</Text>
-                  </View>
-                  <View style={styles.cardTitleWrap}>
-                    <Text style={[styles.cardTitle, { color: theme.text }]}>
-                      {stage.title}
-                    </Text>
-                    <Text
-                      style={[
-                        styles.cardSubtitle,
-                        { color: theme.textSecondary },
-                      ]}>
-                      {stage.subtitle}
-                    </Text>
-                  </View>
-                  <Text style={[styles.chevron, { color: theme.textSecondary }]}>
-                    {isOpen ? '▲' : '▼'}
+                <Text style={[styles.sectionIndex, { color: theme.accent }]}>
+                  0{idx + 1}
+                </Text>
+                <View style={styles.sectionContent}>
+                  <Text style={[styles.question, { color: theme.text }]}>
+                    {section.question}
                   </Text>
-                </View>
-
-                <View
-                  style={[styles.voteBadge, { backgroundColor: theme.surfaceAlt }]}>
-                  <Text style={[styles.voteText, { color: theme.tint }]}>
-                    Vote: {stage.voteNeeded}
+                  <Text style={[styles.shortAnswer, { color: theme.text }]}>
+                    {section.shortAnswer}
                   </Text>
-                </View>
 
-                {isOpen && (
-                  <View style={styles.expandedBody}>
-                    <Text style={[styles.summary, { color: theme.text }]}>
-                      {stage.summary}
-                    </Text>
-
-                    <Text
+                  {isOpen && (
+                    <View
                       style={[
-                        styles.sectionLabel,
-                        { color: theme.textSecondary },
+                        styles.detailWrap,
+                        { borderLeftColor: theme.border },
                       ]}>
-                      KEY ACTIONS
-                    </Text>
-                    {stage.keyActions.map((action, idx) => (
-                      <View key={idx} style={styles.bulletRow}>
-                        <Text style={[styles.bullet, { color: theme.tint }]}>
-                          •
+                      {section.readMore.map((para, pIdx) => (
+                        <Text
+                          key={pIdx}
+                          style={[
+                            styles.detailPara,
+                            { color: theme.textSecondary },
+                          ]}>
+                          {para}
                         </Text>
-                        <Text style={[styles.bulletText, { color: theme.text }]}>
-                          {action}
-                        </Text>
-                      </View>
-                    ))}
+                      ))}
+                    </View>
+                  )}
 
-                    {stage.delegateScript && (
-                      <View
-                        style={[
-                          styles.scriptBox,
-                          {
-                            backgroundColor: theme.goldBg,
-                            borderColor: theme.gold,
-                          },
-                        ]}>
-                        <View style={styles.scriptHeader}>
-                          <Text
-                            style={[styles.scriptLabel, { color: theme.gold }]}>
-                            WHAT TO SAY IN COMMITTEE
-                          </Text>
-                          <Pressable
-                            onPress={() =>
-                              handleCopyScript(
-                                stage.step,
-                                stage.title,
-                                stage.delegateScript!
-                              )
-                            }
-                            style={[
-                              styles.copyPill,
-                              {
-                                backgroundColor: isCopied
-                                  ? theme.success
-                                  : theme.tint,
-                              },
-                            ]}>
-                            <Text style={styles.copyPillText}>
-                              {isCopied ? 'Copied ✓' : 'Copy'}
-                            </Text>
-                          </Pressable>
-                        </View>
-                        <Text style={[styles.scriptText, { color: theme.text }]}>
-                          {stage.delegateScript}
-                        </Text>
-                      </View>
-                    )}
-                  </View>
-                )}
-              </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => toggleSection(section.id)}
+                    style={styles.readMoreBtn}>
+                    <Text
+                      style={[styles.readMoreText, { color: theme.accent }]}>
+                      {isOpen ? 'Show less' : 'Read more'}
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
             );
           })}
+        </View>
+
+        {/* Rules Notice & Reliable Sources */}
+        <View
+          style={[
+            styles.noticeBox,
+            { backgroundColor: theme.surface, borderColor: theme.border },
+          ]}>
+          <Text style={[styles.noticeLabel, { color: theme.textSecondary }]}>
+            NOTE ON ACCURACY
+          </Text>
+          <Text style={[styles.noticeBody, { color: theme.text }]}>
+            This app follows standard UNA-USA Rules of Procedure. Rules differ
+            between conferences, so always check your own conference’s official
+            guide before committee starts.
+          </Text>
+
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setShowSources((s) => !s)}
+            style={styles.readMoreBtn}>
+            <Text style={[styles.readMoreText, { color: theme.accent }]}>
+              {showSources ? 'Hide sources' : 'View historical & rules sources'}
+            </Text>
+          </Pressable>
+
+          {showSources && (
+            <View
+              style={[styles.sourcesList, { borderTopColor: theme.border }]}>
+              {RELIABLE_SOURCES.map((src) => (
+                <View key={src.name} style={styles.sourceItem}>
+                  <Text style={[styles.sourceName, { color: theme.text }]}>
+                    {src.name}
+                  </Text>
+                  <Text
+                    style={[styles.sourceNote, { color: theme.textSecondary }]}>
+                    {src.note}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          )}
+        </View>
+
+        {/* Primary CTA to Flow */}
+        <View style={styles.ctaWrap}>
+          <DiplomaticButton
+            variant="primary"
+            label="Explore Flow of Debate →"
+            onPress={() => router.push('/flow')}
+          />
         </View>
       </ResponsiveContainer>
     </ScrollView>
@@ -254,262 +181,126 @@ export default function FlowScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  scrollContent: { paddingVertical: 20, paddingBottom: 48 },
-  hero: {
-    borderRadius: 18,
-    padding: 20,
+  screen: { flex: 1 },
+  scrollContent: {
+    paddingVertical: 24,
+    paddingBottom: 48,
+  },
+  header: {
+    paddingBottom: 16,
     marginBottom: 24,
-    gap: 18,
+    borderBottomWidth: 1,
   },
-  heroWide: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: 28,
-    gap: 28,
+  eyebrow: {
+    fontFamily: FontFamily.mono,
+    fontSize: TypeScale.caption,
+    fontWeight: '600',
+    letterSpacing: 0.7,
+    marginBottom: 6,
   },
-  heroLeft: {
-    flex: 1.5,
-  },
-  heroBadgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  heading: {
+    fontFamily: FontFamily.heading,
+    fontSize: TypeScale.display,
+    fontWeight: '600',
     marginBottom: 8,
   },
-  dot: {
-    width: 4,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: '#93C5FD',
+  lead: {
+    fontFamily: FontFamily.body,
+    fontSize: TypeScale.body,
+    lineHeight: 23,
   },
-  heroBadge: {
-    color: '#93C5FD',
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 1,
-  },
-  heroTitle: {
-    color: '#FFFFFF',
-    fontSize: 26,
-    fontWeight: '800',
-    letterSpacing: -0.4,
-    marginBottom: 8,
-  },
-  heroTitleWide: {
-    fontSize: 32,
-  },
-  heroSubtitle: {
-    color: '#DBEAFE',
-    fontSize: 14,
-    lineHeight: 22,
-    marginBottom: 16,
-    maxWidth: 560,
-  },
-  quickLinksRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  heroCtaPrimary: {
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 10,
-  },
-  heroCtaPrimaryText: {
-    color: '#0B3B6E',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  heroCtaSecondary: {
-    backgroundColor: 'rgba(255,255,255,0.14)',
-    paddingHorizontal: 13,
-    paddingVertical: 9,
-    borderRadius: 10,
-  },
-  heroCtaSecondaryText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  statsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  statsGridWide: {
-    flex: 1,
-    maxWidth: 300,
-  },
-  statTile: {
-    flexGrow: 1,
-    minWidth: '45%',
-    backgroundColor: 'rgba(255,255,255,0.13)',
-    borderRadius: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    alignItems: 'center',
-  },
-  statNumber: {
-    color: '#FFFFFF',
-    fontSize: 20,
-    fontWeight: '800',
-  },
-  statLabel: {
-    color: '#BFDBFE',
-    fontSize: 11,
-    fontWeight: '600',
-    marginTop: 2,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 14,
-    gap: 12,
-  },
-  sectionTitle: {
-    fontSize: 19,
-    fontWeight: '800',
-    letterSpacing: -0.2,
-  },
-  sectionSub: {
-    fontSize: 13,
-    marginTop: 2,
-  },
-  toggleAllBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 9,
+  listSurface: {
     borderWidth: 1,
+    borderRadius: Radius,
+    marginBottom: 24,
   },
-  toggleAllText: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  grid: {
+  sectionRow: {
+    flexDirection: 'row',
+    padding: 16,
     gap: 14,
   },
-  gridWide: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'flex-start',
+  sectionIndex: {
+    fontFamily: FontFamily.mono,
+    fontSize: TypeScale.caption,
+    fontWeight: '700',
+    paddingTop: 4,
+    width: 24,
   },
-  card: {
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 16,
-    width: '100%',
-  },
-  cardWide: {
-    width: '48.8%',
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  stepBadge: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  stepBadgeText: {
-    color: '#FFFFFF',
-    fontWeight: '800',
-    fontSize: 14,
-  },
-  cardTitleWrap: {
+  sectionContent: {
     flex: 1,
   },
-  cardTitle: {
-    fontSize: 16,
-    fontWeight: '700',
+  question: {
+    fontFamily: FontFamily.heading,
+    fontSize: TypeScale.subhead,
+    fontWeight: '600',
+    marginBottom: 6,
   },
-  cardSubtitle: {
-    fontSize: 13,
-    marginTop: 2,
+  shortAnswer: {
+    fontFamily: FontFamily.body,
+    fontSize: TypeScale.body,
+    lineHeight: 23,
   },
-  chevron: {
-    fontSize: 11,
-    marginLeft: 8,
+  detailWrap: {
+    marginTop: 12,
+    paddingLeft: 12,
+    borderLeftWidth: 2,
+    gap: 10,
   },
-  voteBadge: {
+  detailPara: {
+    fontFamily: FontFamily.body,
+    fontSize: TypeScale.body,
+    lineHeight: 23,
+  },
+  readMoreBtn: {
     alignSelf: 'flex-start',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
-    marginTop: 10,
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingVertical: 6,
+    marginTop: 4,
   },
-  voteText: {
-    fontSize: 12,
+  readMoreText: {
+    fontFamily: FontFamily.body,
+    fontSize: TypeScale.body,
     fontWeight: '600',
   },
-  expandedBody: {
-    marginTop: 12,
-    paddingTop: 12,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#94A3B844',
-  },
-  summary: {
-    fontSize: 14,
-    lineHeight: 21,
-    marginBottom: 12,
-  },
-  sectionLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.8,
-    marginBottom: 6,
-  },
-  bulletRow: {
-    flexDirection: 'row',
-    marginBottom: 6,
-  },
-  bullet: {
-    fontSize: 15,
-    fontWeight: '800',
-    marginRight: 8,
-  },
-  bulletText: {
-    flex: 1,
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  scriptBox: {
-    marginTop: 10,
-    borderRadius: 10,
+  noticeBox: {
     borderWidth: 1,
-    padding: 12,
+    borderRadius: Radius,
+    padding: 16,
+    marginBottom: 24,
   },
-  scriptHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+  noticeLabel: {
+    fontFamily: FontFamily.mono,
+    fontSize: TypeScale.caption,
+    fontWeight: '700',
+    letterSpacing: 0.6,
     marginBottom: 6,
   },
-  scriptLabel: {
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.6,
+  noticeBody: {
+    fontFamily: FontFamily.body,
+    fontSize: TypeScale.body,
+    lineHeight: 23,
   },
-  copyPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 6,
+  sourcesList: {
+    marginTop: 10,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    gap: 10,
   },
-  copyPillText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '700',
+  sourceItem: {
+    gap: 2,
   },
-  scriptText: {
-    fontSize: 14,
-    fontStyle: 'italic',
-    lineHeight: 20,
+  sourceName: {
+    fontFamily: FontFamily.body,
+    fontSize: TypeScale.body,
+    fontWeight: '600',
+  },
+  sourceNote: {
+    fontFamily: FontFamily.body,
+    fontSize: TypeScale.caption,
+    lineHeight: 19,
+  },
+  ctaWrap: {
+    width: '100%',
   },
 });

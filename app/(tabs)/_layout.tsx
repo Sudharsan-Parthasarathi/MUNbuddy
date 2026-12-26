@@ -19,6 +19,7 @@ export default function TabLayout() {
       {useDesktopNav && <WebTopNav />}
       <Tabs
         screenOptions={{
+          animation: 'fade',
           tabBarActiveTintColor: theme.tint,
           tabBarInactiveTintColor: theme.tabIconDefault,
           tabBarStyle: useDesktopNav
@@ -34,20 +35,21 @@ export default function TabLayout() {
           headerShadowVisible: false,
           headerShown: useDesktopNav ? false : useClientOnlyValue(false, true),
         }}>
+        {/* 1. HOME (first screen when the app opens) */}
         <Tabs.Screen
           name="index"
           options={{
-            title: 'Flow',
-            headerTitle: 'MUNbuddy • UNA-USA',
+            title: 'Home',
+            headerTitle: 'MUNbuddy',
             tabBarIcon: ({ color }) => (
               <SymbolView
                 name={{
-                  ios: 'list.number',
-                  android: 'format_list_numbered',
-                  web: 'format_list_numbered',
+                  ios: 'house',
+                  android: 'home',
+                  web: 'home',
                 }}
                 tintColor={color}
-                size={24}
+                size={22}
               />
             ),
             headerRight: () => (
@@ -66,24 +68,28 @@ export default function TabLayout() {
             ),
           }}
         />
+
+        {/* 2. FLOW (second tab) */}
         <Tabs.Screen
-          name="rules"
+          name="flow"
           options={{
-            title: 'Rules',
-            headerTitle: 'Rules of Procedure',
+            title: 'Flow',
+            headerTitle: 'Flow of Debate',
             tabBarIcon: ({ color }) => (
               <SymbolView
                 name={{
-                  ios: 'book.closed',
-                  android: 'menu_book',
-                  web: 'menu_book',
+                  ios: 'list.number',
+                  android: 'format_list_numbered',
+                  web: 'format_list_numbered',
                 }}
                 tintColor={color}
-                size={24}
+                size={22}
               />
             ),
           }}
         />
+
+        {/* 3. MOTIONS */}
         <Tabs.Screen
           name="motions"
           options={{
@@ -97,11 +103,13 @@ export default function TabLayout() {
                   web: 'front_hand',
                 }}
                 tintColor={color}
-                size={24}
+                size={22}
               />
             ),
           }}
         />
+
+        {/* 4. DOCS */}
         <Tabs.Screen
           name="docs"
           options={{
@@ -115,16 +123,18 @@ export default function TabLayout() {
                   web: 'description',
                 }}
                 tintColor={color}
-                size={24}
+                size={22}
               />
             ),
           }}
         />
+
+        {/* 5. TIMER */}
         <Tabs.Screen
           name="timer"
           options={{
             title: 'Timer',
-            headerTitle: 'Timer & Quorum',
+            headerTitle: 'Chair & Timer',
             tabBarIcon: ({ color }) => (
               <SymbolView
                 name={{
@@ -133,7 +143,27 @@ export default function TabLayout() {
                   web: 'timer',
                 }}
                 tintColor={color}
-                size={24}
+                size={22}
+              />
+            ),
+          }}
+        />
+
+        {/* 6. RULES (must be the last item on the right) */}
+        <Tabs.Screen
+          name="rules"
+          options={{
+            title: 'Rules',
+            headerTitle: 'Rules of Procedure',
+            tabBarIcon: ({ color }) => (
+              <SymbolView
+                name={{
+                  ios: 'book.closed',
+                  android: 'menu_book',
+                  web: 'menu_book',
+                }}
+                tintColor={color}
+                size={22}
               />
             ),
           }}

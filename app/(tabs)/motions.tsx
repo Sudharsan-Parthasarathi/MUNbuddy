@@ -1,43 +1,46 @@
 import React, { useMemo, useState } from 'react';
 import {
+  LayoutAnimation,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  UIManager,
   View,
 } from 'react-native';
 
 import Colors from '@/constants/Colors';
+import { FontFamily, Radius, TypeScale } from '@/constants/Typography';
 import { useColorScheme } from '@/components/useColorScheme';
-import {
-  cardShadow,
-  ResponsiveContainer,
-  useResponsive,
-} from '@/components/ResponsiveContainer';
+import { ResponsiveContainer } from '@/components/ResponsiveContainer';
+import { DiplomaticButton } from '@/components/DiplomaticButton';
+import { StateNotice } from '@/components/StateNotice';
 import { POINTS_AND_MOTIONS, PointOrMotion } from '@/data/pointsAndMotions';
 import { copyOrShareText } from '@/utils/clipboard';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
+
+if (
+  Platform.OS === 'android' &&
+  UIManager.setLayoutAnimationEnabledExperimental
+) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
 
 type FilterType = 'All' | 'Point' | 'Motion' | 'Interruptible';
 
 export default function MotionsScreen() {
-  const colorScheme = useColorScheme();
-  const theme = Colors[colorScheme];
-  const isDark = colorScheme === 'dark';
-  const { isWide } = useResponsive();
+  const scheme = useColorScheme();
+  const theme = Colors[scheme];
+  const reducedMotion = useReducedMotion();
 
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<FilterType>('All');
-  const [expandedIds, setExpandedIds] = useState<string[]>(
-    isWide ? POINTS_AND_MOTIONS.map((m) => m.id) : [POINTS_AND_MOTIONS[0].id]
+  const [expandedId, setExpandedId] = useState<string | null>(
+    POINTS_AND_MOTIONS[0].id
   );
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-
-  const toggleItem = (id: string) => {
-    setExpandedIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    );
-  };
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const items = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -49,46 +52,56 @@ export default function MotionsScreen() {
       return (
         item.name.toLowerCase().includes(q) ||
         item.purpose.toLowerCase().includes(q) ||
+        item.formalWording.toLowerCase().includes(q) ||
         item.voteRequired.toLowerCase().includes(q)
       );
     });
   }, [search, filter]);
 
-  const handleCopyScript = async (item: PointOrMotion) => {
-    const ok = await copyOrShareText(item.script, item.name);
+  const toggleItem = (id: string) => {
+    if (!reducedMotion && Platform.OS !== 'web') {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    }
+    setExpandedId((prev) => (prev === id ? null : id));
+  };
+
+  const handleCopy = async (key: string, text: string, title: string) => {
+    const ok = await copyOrShareText(text, title);
     if (ok) {
-      setCopiedId(item.id);
-      setTimeout(() => setCopiedId(null), 1800);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(null), 1800);
     }
   };
 
   return (
     <ScrollView
-      style={[styles.container, { backgroundColor: theme.background }]}
+      style={[styles.screen, { backgroundColor: theme.background }]}
       contentContainerStyle={styles.scrollContent}
       showsVerticalScrollIndicator={false}>
-      <ResponsiveContainer>
-        {isWide && (
-          <View style={styles.pageHeader}>
-            <Text style={[styles.pageTitle, { color: theme.text }]}>
-              Points & Motions Cheat Sheet
-            </Text>
-            <Text style={[styles.pageSub, { color: theme.textSecondary }]}>
-              Ordered strictly by UNA-USA precedence (#1 = highest priority /
-              most disruptive).
-            </Text>
-          </View>
-        )}
+      <ResponsiveContainer maxWidth={860}>
+        {/* Header */}
+        <View style={[styles.header, { borderBottomColor: theme.border }]}>
+          <Text style={[styles.eyebrow, { color: theme.textSecondary }]}>
+            UNA-USA ORDER OF PRECEDENCE (#1 HIGHEST)
+          </Text>
+          <Text style={[styles.heading, { color: theme.text }]}>
+            Points & Motions
+          </Text>
+          <Text style={[styles.lead, { color: theme.textSecondary }]}>
+            Tap any point or motion to see when it is allowed, the full wording
+            to say, a real example, and how the Chair responds.
+          </Text>
+        </View>
 
-        <View style={[styles.toolbar, isWide && styles.toolbarWide]}>
+        {/* Search & Filters */}
+        <View style={styles.controls}>
           <TextInput
             value={search}
             onChangeText={setSearch}
-            placeholder="Search points & motions (e.g. caucus, close, order, roll call)..."
+            placeholder="Search points or motions (e.g. moderated caucus, close debate)..."
             placeholderTextColor={theme.textSecondary}
             style={[
               styles.searchInput,
-              isWide && styles.searchInputWide,
               {
                 backgroundColor: theme.surface,
                 borderColor: theme.border,
@@ -103,18 +116,21 @@ export default function MotionsScreen() {
                 return (
                   <Pressable
                     key={f}
+                    accessibilityRole="button"
                     onPress={() => setFilter(f)}
                     style={[
                       styles.filterBtn,
                       {
-                        backgroundColor: active ? theme.tint : theme.surface,
-                        borderColor: active ? theme.tint : theme.border,
+                        backgroundColor: active
+                          ? theme.accent
+                          : theme.surface,
+                        borderColor: active ? theme.accent : theme.border,
                       },
                     ]}>
                     <Text
                       style={[
                         styles.filterText,
-                        { color: active ? '#FFFFFF' : theme.textSecondary },
+                        { color: active ? '#FFFFFF' : theme.text },
                       ]}>
                       {f}
                     </Text>
@@ -125,179 +141,380 @@ export default function MotionsScreen() {
           </View>
         </View>
 
-        {!isWide && (
-          <Text style={[styles.precedenceNote, { color: theme.textSecondary }]}>
-            Ordered by UNA-USA precedence (#1 = highest priority)
-          </Text>
-        )}
+        {/* Hairline List of Points & Motions */}
+        {items.length === 0 ? (
+          <StateNotice
+            kind="empty"
+            title="No matching points or motions"
+            message={`Nothing matched "${search}". Try searching "caucus", "order", or "vote".`}
+            actionLabel="Clear search"
+            onAction={() => {
+              setSearch('');
+              setFilter('All');
+            }}
+          />
+        ) : (
+          <View
+            style={[
+              styles.listSurface,
+              { backgroundColor: theme.surface, borderColor: theme.border },
+            ]}>
+            {items.map((item: PointOrMotion, idx: number) => {
+              const isOpen = expandedId === item.id;
+              const wordingKey = `${item.id}-wording`;
+              const exampleKey = `${item.id}-example`;
 
-        <View style={[styles.grid, isWide && styles.gridWide]}>
-          {items.map((item) => {
-            const isOpen = expandedIds.includes(item.id);
-            const isCopied = copiedId === item.id;
-            return (
-              <Pressable
-                key={item.id}
-                onPress={() => toggleItem(item.id)}
-                style={[
-                  styles.card,
-                  isWide && styles.cardWide,
-                  cardShadow(isDark),
-                  {
-                    backgroundColor: theme.surface,
-                    borderColor: isOpen ? theme.tint : theme.border,
-                  },
-                ]}>
-                <View style={styles.headerRow}>
-                  <View
+              return (
+                <View
+                  key={item.id}
+                  style={[
+                    idx > 0 && {
+                      borderTopWidth: 1,
+                      borderTopColor: theme.border,
+                    },
+                  ]}>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => toggleItem(item.id)}
                     style={[
-                      styles.rankBadge,
-                      {
-                        backgroundColor:
-                          item.kind === 'Point'
-                            ? theme.goldBg
-                            : theme.surfaceAlt,
-                      },
+                      styles.rowHeader,
+                      isOpen && { backgroundColor: theme.accentSubtle },
                     ]}>
-                    <Text
-                      style={[
-                        styles.rankText,
-                        {
-                          color: item.kind === 'Point' ? theme.gold : theme.tint,
-                        },
-                      ]}>
-                      #{item.precedence}
-                    </Text>
-                  </View>
-                  <View style={styles.titleWrap}>
-                    <Text style={[styles.name, { color: theme.text }]}>
-                      {item.name}
-                    </Text>
-                    <Text
-                      style={[styles.voteSub, { color: theme.textSecondary }]}>
-                      {item.kind} • Vote: {item.voteRequired}
-                    </Text>
-                  </View>
-                  <Text style={[styles.chevron, { color: theme.textSecondary }]}>
-                    {isOpen ? '▲' : '▼'}
-                  </Text>
-                </View>
-
-                <View style={styles.badgesRow}>
-                  <View
-                    style={[
-                      styles.pill,
-                      {
-                        backgroundColor: item.interruptible
-                          ? theme.dangerBg
-                          : theme.surfaceAlt,
-                      },
-                    ]}>
-                    <Text
-                      style={[
-                        styles.pillText,
-                        {
-                          color: item.interruptible
-                            ? theme.danger
-                            : theme.textSecondary,
-                        },
-                      ]}>
-                      {item.interruptible ? 'Can Interrupt' : 'No Interrupt'}
-                    </Text>
-                  </View>
-                  <View
-                    style={[styles.pill, { backgroundColor: theme.surfaceAlt }]}>
-                    <Text
-                      style={[styles.pillText, { color: theme.textSecondary }]}>
-                      Second: {item.secondRequired ? 'Yes' : 'No'}
-                    </Text>
-                  </View>
-                  <View
-                    style={[styles.pill, { backgroundColor: theme.surfaceAlt }]}>
-                    <Text
-                      style={[styles.pillText, { color: theme.textSecondary }]}>
-                      Debate: {item.debatable}
-                    </Text>
-                  </View>
-                </View>
-
-                {isOpen && (
-                  <View style={styles.expanded}>
-                    <Text style={[styles.purpose, { color: theme.text }]}>
-                      {item.purpose}
-                    </Text>
-
                     <View
                       style={[
-                        styles.scriptBox,
+                        styles.rankBox,
                         {
-                          backgroundColor: theme.goldBg,
-                          borderColor: theme.gold,
+                          borderColor:
+                            item.kind === 'Point'
+                              ? theme.warningAmber
+                              : theme.border,
+                          backgroundColor:
+                            item.kind === 'Point'
+                              ? theme.warningAmberBg
+                              : theme.background,
                         },
                       ]}>
-                      <View style={styles.scriptHeader}>
-                        <Text
-                          style={[styles.scriptLabel, { color: theme.gold }]}>
-                          EXACT PHRASING
-                        </Text>
-                        <Pressable
-                          onPress={() => handleCopyScript(item)}
-                          style={[
-                            styles.copyPill,
-                            {
-                              backgroundColor: isCopied
-                                ? theme.success
-                                : theme.tint,
-                            },
-                          ]}>
-                          <Text style={styles.copyPillText}>
-                            {isCopied ? 'Copied ✓' : 'Copy'}
-                          </Text>
-                        </Pressable>
-                      </View>
-                      <Text style={[styles.scriptText, { color: theme.text }]}>
-                        {item.script}
+                      <Text
+                        style={[
+                          styles.rankText,
+                          {
+                            color:
+                              item.kind === 'Point'
+                                ? theme.warningAmber
+                                : theme.accent,
+                          },
+                        ]}>
+                        #{item.precedence}
+                      </Text>
+                    </View>
+
+                    <View style={styles.rowTitleWrap}>
+                      <Text style={[styles.itemName, { color: theme.text }]}>
+                        {item.name}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.itemMeta,
+                          { color: theme.textSecondary },
+                        ]}>
+                        {item.kind} · {item.voteRequired}
                       </Text>
                     </View>
 
                     <Text
-                      style={[styles.proTip, { color: theme.textSecondary }]}>
-                      Tip: {item.proTip}
+                      style={[styles.chevron, { color: theme.textSecondary }]}>
+                      {isOpen ? '−' : '+'}
                     </Text>
-                  </View>
-                )}
-              </Pressable>
-            );
-          })}
-        </View>
+                  </Pressable>
+
+                  {isOpen && (
+                    <View
+                      style={[
+                        styles.detailBody,
+                        { borderTopColor: theme.border },
+                      ]}>
+                      {/* Procedural Summary Table */}
+                      <View
+                        style={[
+                          styles.metaTable,
+                          {
+                            backgroundColor: theme.background,
+                            borderColor: theme.border,
+                          },
+                        ]}>
+                        <View style={styles.metaRow}>
+                          <Text
+                            style={[
+                              styles.metaKey,
+                              { color: theme.textSecondary },
+                            ]}>
+                            Precedence
+                          </Text>
+                          <Text
+                            style={[styles.metaVal, { color: theme.text }]}>
+                            {item.precedenceLabel}
+                          </Text>
+                        </View>
+                        <View
+                          style={[
+                            styles.metaRow,
+                            { borderTopWidth: 1, borderTopColor: theme.border },
+                          ]}>
+                          <Text
+                            style={[
+                              styles.metaKey,
+                              { color: theme.textSecondary },
+                            ]}>
+                            Needs a second?
+                          </Text>
+                          <Text
+                            style={[styles.metaVal, { color: theme.text }]}>
+                            {item.secondRequired ? 'Yes' : 'No'}
+                          </Text>
+                        </View>
+                        <View
+                          style={[
+                            styles.metaRow,
+                            { borderTopWidth: 1, borderTopColor: theme.border },
+                          ]}>
+                          <Text
+                            style={[
+                              styles.metaKey,
+                              { color: theme.textSecondary },
+                            ]}>
+                            Debatable?
+                          </Text>
+                          <Text
+                            style={[styles.metaVal, { color: theme.text }]}>
+                            {item.debatable}
+                          </Text>
+                        </View>
+                        <View
+                          style={[
+                            styles.metaRow,
+                            { borderTopWidth: 1, borderTopColor: theme.border },
+                          ]}>
+                          <Text
+                            style={[
+                              styles.metaKey,
+                              { color: theme.textSecondary },
+                            ]}>
+                            Vote needed
+                          </Text>
+                          <Text
+                            style={[styles.metaVal, { color: theme.text }]}>
+                            {item.voteRequired}
+                          </Text>
+                        </View>
+                        <View
+                          style={[
+                            styles.metaRow,
+                            { borderTopWidth: 1, borderTopColor: theme.border },
+                          ]}>
+                          <Text
+                            style={[
+                              styles.metaKey,
+                              { color: theme.textSecondary },
+                            ]}>
+                            Can interrupt speaker?
+                          </Text>
+                          <Text
+                            style={[
+                              styles.metaVal,
+                              {
+                                color: item.interruptible
+                                  ? theme.againstRed
+                                  : theme.text,
+                              },
+                            ]}>
+                            {item.interruptible ? 'Yes (urgent only)' : 'No'}
+                          </Text>
+                        </View>
+                      </View>
+
+                      {/* Purpose & When Allowed */}
+                      <View style={styles.fieldGroup}>
+                        <Text
+                          style={[
+                            styles.fieldLabel,
+                            { color: theme.textSecondary },
+                          ]}>
+                          PURPOSE
+                        </Text>
+                        <Text style={[styles.bodyText, { color: theme.text }]}>
+                          {item.purpose}
+                        </Text>
+                      </View>
+
+                      <View style={styles.fieldGroup}>
+                        <Text
+                          style={[
+                            styles.fieldLabel,
+                            { color: theme.textSecondary },
+                          ]}>
+                          WHEN IT IS ALLOWED
+                        </Text>
+                        <Text style={[styles.bodyText, { color: theme.text }]}>
+                          {item.whenAllowed}
+                        </Text>
+                      </View>
+
+                      {/* Formal Wording + Copy */}
+                      <View
+                        style={[
+                          styles.scriptBlock,
+                          {
+                            backgroundColor: theme.background,
+                            borderColor: theme.border,
+                          },
+                        ]}>
+                        <View style={styles.scriptHeader}>
+                          <Text
+                            style={[
+                              styles.fieldLabel,
+                              { color: theme.accent },
+                            ]}>
+                            FULL FORMAL WORDING
+                          </Text>
+                          <DiplomaticButton
+                            label={
+                              copiedKey === wordingKey ? 'Copied' : 'Copy wording'
+                            }
+                            variant={
+                              copiedKey === wordingKey ? 'for' : 'secondary'
+                            }
+                            onPress={() =>
+                              handleCopy(
+                                wordingKey,
+                                item.formalWording,
+                                item.name
+                              )
+                            }
+                          />
+                        </View>
+                        <Text
+                          selectable
+                          style={[styles.bodyText, { color: theme.text }]}>
+                          {item.formalWording}
+                        </Text>
+                      </View>
+
+                      {/* Filled-in Example + Copy */}
+                      <View
+                        style={[
+                          styles.scriptBlock,
+                          {
+                            backgroundColor: theme.background,
+                            borderColor: theme.border,
+                          },
+                        ]}>
+                        <View style={styles.scriptHeader}>
+                          <Text
+                            style={[
+                              styles.fieldLabel,
+                              { color: theme.textSecondary },
+                            ]}>
+                            FILLED-IN EXAMPLE
+                          </Text>
+                          <DiplomaticButton
+                            label={
+                              copiedKey === exampleKey
+                                ? 'Copied'
+                                : 'Copy example'
+                            }
+                            variant={
+                              copiedKey === exampleKey ? 'for' : 'secondary'
+                            }
+                            onPress={() =>
+                              handleCopy(
+                                exampleKey,
+                                item.filledExample,
+                                `${item.name} Example`
+                              )
+                            }
+                          />
+                        </View>
+                        <Text
+                          selectable
+                          style={[styles.bodyText, { color: theme.text }]}>
+                          {item.filledExample}
+                        </Text>
+                      </View>
+
+                      {/* Chair Response */}
+                      <View style={styles.fieldGroup}>
+                        <Text
+                          style={[
+                            styles.fieldLabel,
+                            { color: theme.textSecondary },
+                          ]}>
+                          HOW THE CHAIR RESPONDS
+                        </Text>
+                        <Text
+                          style={[
+                            styles.bodyText,
+                            { color: theme.textSecondary },
+                          ]}>
+                          {item.chairResponse}
+                        </Text>
+                      </View>
+                    </View>
+                  )}
+                </View>
+              );
+            })}
+          </View>
+        )}
+
+        <Text style={[styles.footnote, { color: theme.textSecondary }]}>
+          Note: Follows standard UNA-USA Rules of Procedure. Exact precedence
+          and debate rules differ slightly between conferences.
+        </Text>
       </ResponsiveContainer>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  scrollContent: { paddingVertical: 20, paddingBottom: 48 },
-  pageHeader: { marginBottom: 18 },
-  pageTitle: { fontSize: 26, fontWeight: '800', letterSpacing: -0.4 },
-  pageSub: { fontSize: 14, marginTop: 4 },
-  toolbar: { marginBottom: 14, gap: 10 },
-  toolbarWide: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 18,
+  screen: { flex: 1 },
+  scrollContent: {
+    paddingVertical: 24,
+    paddingBottom: 48,
+  },
+  header: {
+    paddingBottom: 16,
+    marginBottom: 20,
+    borderBottomWidth: 1,
+  },
+  eyebrow: {
+    fontFamily: FontFamily.mono,
+    fontSize: TypeScale.caption,
+    fontWeight: '600',
+    letterSpacing: 0.7,
+    marginBottom: 6,
+  },
+  heading: {
+    fontFamily: FontFamily.heading,
+    fontSize: TypeScale.title,
+    fontWeight: '600',
+    marginBottom: 6,
+  },
+  lead: {
+    fontFamily: FontFamily.body,
+    fontSize: TypeScale.body,
+    lineHeight: 23,
+  },
+  controls: {
+    gap: 12,
+    marginBottom: 20,
   },
   searchInput: {
-    borderRadius: 12,
+    minHeight: 44,
     borderWidth: 1,
+    borderRadius: Radius,
     paddingHorizontal: 14,
-    paddingVertical: 11,
-    fontSize: 15,
-  },
-  searchInputWide: {
-    flex: 1,
-    maxWidth: 460,
+    fontFamily: FontFamily.body,
+    fontSize: TypeScale.body,
   },
   filterRow: {
     flexDirection: 'row',
@@ -305,114 +522,120 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   filterBtn: {
-    paddingHorizontal: 13,
-    paddingVertical: 8,
-    borderRadius: 10,
+    minHeight: 44,
+    paddingHorizontal: 14,
+    borderRadius: Radius,
     borderWidth: 1,
+    justifyContent: 'center',
   },
   filterText: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  precedenceNote: {
-    fontSize: 12,
-    marginBottom: 10,
-  },
-  grid: { gap: 14 },
-  gridWide: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'flex-start',
-  },
-  card: {
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 16,
-    width: '100%',
-  },
-  cardWide: {
-    width: '48.8%',
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  rankBadge: {
-    minWidth: 38,
-    paddingHorizontal: 6,
-    paddingVertical: 6,
-    borderRadius: 8,
-    alignItems: 'center',
-    marginRight: 10,
-  },
-  rankText: {
-    fontSize: 13,
-    fontWeight: '800',
-  },
-  titleWrap: { flex: 1 },
-  name: { fontSize: 15, fontWeight: '700' },
-  voteSub: { fontSize: 12, marginTop: 2 },
-  chevron: { fontSize: 11, marginLeft: 8 },
-  badgesRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginTop: 10,
-  },
-  pill: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  pillText: {
-    fontSize: 11,
+    fontFamily: FontFamily.body,
+    fontSize: TypeScale.body,
     fontWeight: '600',
   },
-  expanded: {
-    marginTop: 12,
-    paddingTop: 12,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#94A3B844',
-  },
-  purpose: {
-    fontSize: 14,
-    lineHeight: 20,
-    marginBottom: 10,
-  },
-  scriptBox: {
-    borderRadius: 10,
+  listSurface: {
     borderWidth: 1,
-    padding: 11,
-    marginBottom: 10,
+    borderRadius: Radius,
+    overflow: 'hidden',
+  },
+  rowHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 16,
+    gap: 12,
+    minHeight: 60,
+  },
+  rankBox: {
+    width: 40,
+    height: 36,
+    borderRadius: Radius,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rankText: {
+    fontFamily: FontFamily.mono,
+    fontSize: TypeScale.caption,
+    fontWeight: '700',
+  },
+  rowTitleWrap: {
+    flex: 1,
+  },
+  itemName: {
+    fontFamily: FontFamily.heading,
+    fontSize: TypeScale.subhead,
+    fontWeight: '600',
+  },
+  itemMeta: {
+    fontFamily: FontFamily.body,
+    fontSize: TypeScale.caption,
+    marginTop: 2,
+  },
+  chevron: {
+    fontFamily: FontFamily.mono,
+    fontSize: TypeScale.subhead,
+    fontWeight: '700',
+    paddingHorizontal: 4,
+  },
+  detailBody: {
+    borderTopWidth: 1,
+    padding: 16,
+    gap: 16,
+  },
+  metaTable: {
+    borderWidth: 1,
+    borderRadius: Radius,
+    overflow: 'hidden',
+  },
+  metaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 12,
+  },
+  metaKey: {
+    fontFamily: FontFamily.body,
+    fontSize: TypeScale.caption,
+  },
+  metaVal: {
+    fontFamily: FontFamily.mono,
+    fontSize: TypeScale.caption,
+    fontWeight: '600',
+    textAlign: 'right',
+    flexShrink: 1,
+  },
+  fieldGroup: {
+    gap: 4,
+  },
+  fieldLabel: {
+    fontFamily: FontFamily.mono,
+    fontSize: TypeScale.caption,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+  },
+  bodyText: {
+    fontFamily: FontFamily.body,
+    fontSize: TypeScale.body,
+    lineHeight: 23,
+  },
+  scriptBlock: {
+    borderWidth: 1,
+    borderRadius: Radius,
+    padding: 14,
+    gap: 10,
   },
   scriptHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 5,
+    gap: 10,
   },
-  scriptLabel: {
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.6,
-  },
-  copyPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  copyPillText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  scriptText: {
-    fontSize: 14,
-    fontStyle: 'italic',
-    lineHeight: 20,
-  },
-  proTip: {
-    fontSize: 13,
+  footnote: {
+    fontFamily: FontFamily.body,
+    fontSize: TypeScale.caption,
+    marginTop: 18,
     lineHeight: 19,
   },
 });

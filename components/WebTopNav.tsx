@@ -3,14 +3,17 @@ import { Link, usePathname, type Href } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import Colors from '@/constants/Colors';
+import { FontFamily, Radius, TypeScale } from '@/constants/Typography';
 import { useColorScheme } from '@/components/useColorScheme';
 
+// Order matches bottom navigation bar: Home, Flow (2nd), Motions, Docs, Timer, Rules (last on the right)
 const NAV_ITEMS: { label: string; href: Href; match: string[] }[] = [
-  { label: 'Flow of Debate', href: '/', match: ['/', '/index'] },
+  { label: 'Home', href: '/', match: ['/', '/index'] },
+  { label: 'Flow', href: '/flow', match: ['/flow'] },
+  { label: 'Motions', href: '/motions', match: ['/motions'] },
+  { label: 'Docs', href: '/docs', match: ['/docs'] },
+  { label: 'Timer', href: '/timer', match: ['/timer'] },
   { label: 'Rules', href: '/rules', match: ['/rules'] },
-  { label: 'Points & Motions', href: '/motions', match: ['/motions'] },
-  { label: 'Docs & Clauses', href: '/docs', match: ['/docs'] },
-  { label: 'Timer & Quorum', href: '/timer', match: ['/timer'] },
 ];
 
 export function WebTopNav() {
@@ -31,23 +34,24 @@ export function WebTopNav() {
         {/* Brand */}
         <Link href="/" asChild>
           <Pressable style={styles.brand}>
-            <View style={[styles.logoMark, { backgroundColor: '#0B3B6E' }]}>
+            <View style={[styles.logoMark, { backgroundColor: theme.accent }]}>
               <Text style={styles.logoText}>MB</Text>
             </View>
-            <View>
-              <View style={styles.brandRow}>
-                <Text style={[styles.brandName, { color: theme.text }]}>
-                  MUNbuddy
+            <View style={styles.brandRow}>
+              <Text style={[styles.brandName, { color: theme.text }]}>
+                MUNbuddy
+              </Text>
+              <View
+                style={[
+                  styles.editionPill,
+                  {
+                    backgroundColor: theme.background,
+                    borderColor: theme.border,
+                  },
+                ]}>
+                <Text style={[styles.editionText, { color: theme.textSecondary }]}>
+                  UNA-USA
                 </Text>
-                <View
-                  style={[
-                    styles.editionPill,
-                    { backgroundColor: theme.surfaceAlt },
-                  ]}>
-                  <Text style={[styles.editionText, { color: theme.tint }]}>
-                    UNA-USA
-                  </Text>
-                </View>
               </View>
             </View>
           </Pressable>
@@ -56,13 +60,15 @@ export function WebTopNav() {
         {/* Links */}
         <View style={styles.navLinks}>
           {NAV_ITEMS.map((item) => {
-            const active = item.match.includes(pathname);
+            const active =
+              item.match.includes(pathname) ||
+              (item.href === '/flow' && pathname.startsWith('/flow'));
             return (
               <Link key={item.label} href={item.href} asChild>
                 <Pressable
                   style={({ hovered }: any) => [
                     styles.navBtn,
-                    active && { backgroundColor: theme.tint },
+                    active && { backgroundColor: theme.accent },
                     !active && hovered && { backgroundColor: theme.surfaceAlt },
                   ]}>
                   <Text
@@ -106,10 +112,10 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   inner: {
-    maxWidth: 1100,
+    maxWidth: 1180,
     width: '100%',
     alignSelf: 'center',
-    paddingHorizontal: 28,
+    paddingHorizontal: 24,
     height: 64,
     flexDirection: 'row',
     alignItems: 'center',
@@ -122,17 +128,17 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   logoMark: {
-    width: 34,
-    height: 34,
-    borderRadius: 9,
+    width: 32,
+    height: 32,
+    borderRadius: Radius,
     alignItems: 'center',
     justifyContent: 'center',
   },
   logoText: {
+    fontFamily: FontFamily.mono,
     color: '#FFFFFF',
-    fontWeight: '800',
-    fontSize: 13,
-    letterSpacing: 0.5,
+    fontWeight: '700',
+    fontSize: TypeScale.caption,
   },
   brandRow: {
     flexDirection: 'row',
@@ -140,19 +146,20 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   brandName: {
-    fontSize: 17,
-    fontWeight: '800',
-    letterSpacing: -0.3,
+    fontFamily: FontFamily.heading,
+    fontSize: TypeScale.subhead,
+    fontWeight: '600',
   },
   editionPill: {
     paddingHorizontal: 7,
     paddingVertical: 2,
-    borderRadius: 6,
+    borderRadius: 4,
+    borderWidth: 1,
   },
   editionText: {
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.6,
+    fontFamily: FontFamily.mono,
+    fontSize: 11,
+    fontWeight: '600',
   },
   navLinks: {
     flexDirection: 'row',
@@ -160,22 +167,26 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   navBtn: {
+    minHeight: 40,
     paddingHorizontal: 13,
-    paddingVertical: 8,
-    borderRadius: 9,
+    borderRadius: Radius,
+    justifyContent: 'center',
   },
   navText: {
-    fontSize: 13,
+    fontFamily: FontFamily.body,
+    fontSize: TypeScale.body,
     fontWeight: '600',
   },
   aboutBtn: {
+    minHeight: 40,
     paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
+    borderRadius: Radius,
     borderWidth: 1,
+    justifyContent: 'center',
   },
   aboutText: {
-    fontSize: 13,
+    fontFamily: FontFamily.body,
+    fontSize: TypeScale.caption,
     fontWeight: '600',
   },
 });

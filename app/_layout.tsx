@@ -60,8 +60,15 @@ function RootLayoutNav() {
 
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <Stack>
+      <Stack screenOptions={{ animation: 'fade_from_bottom' }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen
+          name="flow/[stepId]"
+          options={{
+            title: 'Committee Step',
+            headerBackTitle: 'Flow',
+          }}
+        />
         <Stack.Screen
           name="modal"
           options={{ presentation: 'modal', title: 'About MUNbuddy' }}
