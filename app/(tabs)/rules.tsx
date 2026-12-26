@@ -103,6 +103,12 @@ const RULE_OUTGOING_LINKS: Record<string, CrossLinkItem[]> = {
       href: '/motions?item=motion-roll-call-vote&from=Rules',
     },
   ],
+  'security-council-veto': [
+    {
+      label: 'Browse Operative Clauses (see SC Only tags)',
+      href: '/docs?section=clauses&clauseType=Operative&from=Rules',
+    },
+  ],
   decorum: [
     {
       label: 'See Dress Code & MUN Glossary',

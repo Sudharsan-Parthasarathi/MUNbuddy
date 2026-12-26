@@ -27,6 +27,7 @@ import { StateNotice } from '@/components/StateNotice';
 import { SAMPLE_DOCUMENTS } from '@/data/sampleDocuments';
 import { OPERATIVE_CLAUSES, PREAMBULATORY_CLAUSES } from '@/data/clauses';
 import { copyOrShareText } from '@/utils/clipboard';
+import { useAppPreferences } from '@/context/AppPreferencesContext';
 
 const DOC_OUTGOING_LINKS: Record<string, CrossLinkItem[]> = {
   'draft-resolution': [
@@ -90,6 +91,7 @@ export default function DocsScreen() {
   const scheme = useColorScheme();
   const theme = Colors[scheme];
   const { isWide, isDesktop } = useResponsive();
+  const { isClausePinned, togglePinnedClause } = useAppPreferences();
 
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const paperY = useRef<number>(0);
@@ -538,6 +540,8 @@ export default function DocsScreen() {
                 style={[styles.clauseGrid, isWide && styles.clauseGridWide]}>
                 {filteredClauses.map((clause) => {
                   const isCopied = copiedClause === clause.phrase;
+                  const clauseKey = `${clause.type}::${clause.phrase}`;
+                  const pinned = isClausePinned(clauseKey);
                   return (
                     <Pressable
                       key={clause.phrase}
@@ -603,6 +607,38 @@ export default function DocsScreen() {
                               Copied
                             </Text>
                           )}
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={
+                              pinned ? 'Unpin clause' : 'Pin clause to kit'
+                            }
+                            onPress={(e) => {
+                              e.stopPropagation?.();
+                              togglePinnedClause(clauseKey);
+                            }}
+                            style={[
+                              styles.pinMiniBtn,
+                              {
+                                borderColor: pinned
+                                  ? theme.forGreen
+                                  : theme.border,
+                                backgroundColor: pinned
+                                  ? theme.forGreenBg
+                                  : theme.background,
+                              },
+                            ]}>
+                            <Text
+                              style={[
+                                styles.pinMiniText,
+                                {
+                                  color: pinned
+                                    ? theme.forGreen
+                                    : theme.textSecondary,
+                                },
+                              ]}>
+                              {pinned ? 'Pinned' : 'Pin'}
+                            </Text>
+                          </Pressable>
                         </View>
                       </View>
                       <Text
@@ -869,5 +905,16 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.body,
     fontSize: TypeScale.body,
     lineHeight: 22,
+  },
+  pinMiniBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 4,
+    borderWidth: 1,
+  },
+  pinMiniText: {
+    fontFamily: FontFamily.mono,
+    fontSize: 11,
+    fontWeight: '700',
   },
 });

@@ -6,6 +6,7 @@ import { Platform } from 'react-native';
 import 'react-native-reanimated';
 
 import { useColorScheme } from '@/components/useColorScheme';
+import { AppPreferencesProvider } from '@/context/AppPreferencesContext';
 
 export {
   // Catch any errors thrown by the Layout component.
@@ -52,7 +53,11 @@ export default function RootLayout() {
     return null;
   }
 
-  return <RootLayoutNav />;
+  return (
+    <AppPreferencesProvider>
+      <RootLayoutNav />
+    </AppPreferencesProvider>
+  );
 }
 
 function RootLayoutNav() {
@@ -80,6 +85,13 @@ function RootLayoutNav() {
           name="search"
           options={{
             title: 'Search MUNbuddy',
+            headerBackTitle: 'Back',
+          }}
+        />
+        <Stack.Screen
+          name="kit"
+          options={{
+            title: 'My Conference Kit',
             headerBackTitle: 'Back',
           }}
         />

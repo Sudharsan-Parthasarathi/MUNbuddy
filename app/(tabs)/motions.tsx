@@ -26,6 +26,7 @@ import { StateNotice } from '@/components/StateNotice';
 import { POINTS_AND_MOTIONS, PointOrMotion } from '@/data/pointsAndMotions';
 import { copyOrShareText } from '@/utils/clipboard';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { useAppPreferences } from '@/context/AppPreferencesContext';
 
 const MOTION_OUTGOING_LINKS: Record<string, CrossLinkItem[]> = {
   'point-of-information': [
@@ -83,6 +84,7 @@ export default function MotionsScreen() {
   const scheme = useColorScheme();
   const theme = Colors[scheme];
   const reducedMotion = useReducedMotion();
+  const { isMotionPinned, togglePinnedMotion } = useAppPreferences();
 
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const itemOffsets = useRef<Record<string, number>>({});
@@ -468,21 +470,36 @@ export default function MotionsScreen() {
                             ]}>
                             FULL FORMAL WORDING
                           </Text>
-                          <DiplomaticButton
-                            label={
-                              copiedKey === wordingKey ? 'Copied' : 'Copy wording'
-                            }
-                            variant={
-                              copiedKey === wordingKey ? 'for' : 'secondary'
-                            }
-                            onPress={() =>
-                              handleCopy(
-                                wordingKey,
-                                item.formalWording,
-                                item.name
-                              )
-                            }
-                          />
+                          <View style={{ flexDirection: 'row', gap: 8 }}>
+                            <DiplomaticButton
+                              label={
+                                isMotionPinned(item.id)
+                                  ? 'Pinned to Kit'
+                                  : 'Pin to Kit'
+                              }
+                              variant={
+                                isMotionPinned(item.id) ? 'for' : 'secondary'
+                              }
+                              onPress={() => togglePinnedMotion(item.id)}
+                            />
+                            <DiplomaticButton
+                              label={
+                                copiedKey === wordingKey
+                                  ? 'Copied'
+                                  : 'Copy wording'
+                              }
+                              variant={
+                                copiedKey === wordingKey ? 'for' : 'secondary'
+                              }
+                              onPress={() =>
+                                handleCopy(
+                                  wordingKey,
+                                  item.formalWording,
+                                  item.name
+                                )
+                              }
+                            />
+                          </View>
                         </View>
                         <Text
                           selectable

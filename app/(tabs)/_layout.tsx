@@ -5,15 +5,69 @@ import { Pressable, View } from 'react-native';
 import Colors from '@/constants/Colors';
 import { FontFamily, TypeScale } from '@/constants/Typography';
 import { useColorScheme } from '@/components/useColorScheme';
+import { useAppPreferences } from '@/context/AppPreferencesContext';
 
 export default function TabLayout() {
   const colorScheme = useColorScheme();
   const theme = Colors[colorScheme];
+  const { toggleTheme } = useAppPreferences();
 
-  const renderSearchButton = () => (
-    <Link href="/search" asChild>
+  const renderHeaderActions = (includeAbout = false) => (
+    <View style={{ flexDirection: 'row', alignItems: 'center', marginRight: 6 }}>
+      <Link href="/search" asChild>
+        <Pressable
+          accessibilityLabel="Search MUNbuddy"
+          style={{
+            minWidth: 44,
+            minHeight: 44,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}>
+          {({ pressed }) => (
+            <SymbolView
+              name={{
+                ios: 'magnifyingglass',
+                android: 'search',
+                web: 'search',
+              }}
+              size={20}
+              tintColor={theme.accent}
+              style={{ opacity: pressed ? 0.5 : 1 }}
+            />
+          )}
+        </Pressable>
+      </Link>
+
+      <Link href="/kit" asChild>
+        <Pressable
+          accessibilityLabel="My Conference Kit"
+          style={{
+            minWidth: 44,
+            minHeight: 44,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}>
+          {({ pressed }) => (
+            <SymbolView
+              name={{
+                ios: 'bookmark',
+                android: 'bookmark',
+                web: 'bookmark',
+              }}
+              size={20}
+              tintColor={theme.accent}
+              style={{ opacity: pressed ? 0.5 : 1 }}
+            />
+          )}
+        </Pressable>
+      </Link>
+
       <Pressable
-        accessibilityLabel="Search MUNbuddy"
+        accessibilityRole="button"
+        accessibilityLabel={
+          colorScheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'
+        }
+        onPress={toggleTheme}
         style={{
           minWidth: 44,
           minHeight: 44,
@@ -22,18 +76,40 @@ export default function TabLayout() {
         }}>
         {({ pressed }) => (
           <SymbolView
-            name={{
-              ios: 'magnifyingglass',
-              android: 'search',
-              web: 'search',
-            }}
-            size={21}
+            name={
+              colorScheme === 'dark'
+                ? { ios: 'sun.max', android: 'light_mode', web: 'light_mode' }
+                : { ios: 'moon', android: 'dark_mode', web: 'dark_mode' }
+            }
+            size={20}
             tintColor={theme.accent}
             style={{ opacity: pressed ? 0.5 : 1 }}
           />
         )}
       </Pressable>
-    </Link>
+
+      {includeAbout && (
+        <Link href="/modal" asChild>
+          <Pressable
+            accessibilityLabel="About MUNbuddy"
+            style={{
+              minWidth: 44,
+              minHeight: 44,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}>
+            {({ pressed }) => (
+              <SymbolView
+                name={{ ios: 'info.circle', android: 'info', web: 'info' }}
+                size={20}
+                tintColor={theme.accent}
+                style={{ opacity: pressed ? 0.5 : 1 }}
+              />
+            )}
+          </Pressable>
+        </Link>
+      )}
+    </View>
   );
 
   return (
@@ -69,11 +145,7 @@ export default function TabLayout() {
         headerTintColor: theme.text,
         headerShadowVisible: false,
         headerShown: true,
-        headerRight: () => (
-          <View style={{ flexDirection: 'row', alignItems: 'center', marginRight: 8 }}>
-            {renderSearchButton()}
-          </View>
-        ),
+        headerRight: () => renderHeaderActions(false),
       }}>
       {/* 1. HOME (first screen when the app opens) */}
       <Tabs.Screen
@@ -92,25 +164,7 @@ export default function TabLayout() {
               size={22}
             />
           ),
-          headerRight: () => (
-            <View style={{ flexDirection: 'row', alignItems: 'center', marginRight: 8 }}>
-              {renderSearchButton()}
-              <Link href="/modal" asChild>
-                <Pressable
-                  accessibilityLabel="About MUNbuddy"
-                  style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
-                  {({ pressed }) => (
-                    <SymbolView
-                      name={{ ios: 'info.circle', android: 'info', web: 'info' }}
-                      size={22}
-                      tintColor={theme.accent}
-                      style={{ opacity: pressed ? 0.5 : 1 }}
-                    />
-                  )}
-                </Pressable>
-              </Link>
-            </View>
-          ),
+          headerRight: () => renderHeaderActions(true),
         }}
       />
 

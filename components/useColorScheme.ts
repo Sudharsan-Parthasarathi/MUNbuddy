@@ -1,6 +1,9 @@
 import { useColorScheme as useColorSchemeCore } from 'react-native';
+import { useOptionalColorScheme } from '@/context/AppPreferencesContext';
 
-export const useColorScheme = () => {
-  const coreScheme = useColorSchemeCore();
-  return coreScheme === 'dark' ? 'dark' : 'light';
-};
+export function useColorScheme(): 'light' | 'dark' {
+  const override = useOptionalColorScheme();
+  const system = useColorSchemeCore();
+  if (override) return override;
+  return system === 'dark' ? 'dark' : 'light';
+}

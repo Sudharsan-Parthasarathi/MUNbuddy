@@ -159,6 +159,20 @@ export const UNA_USA_RULES: RuleItem[] = [
     remember: 'Use “Pass” strategically if you want to see how major allies or rivals vote before casting your own.',
   },
   {
+    id: 'security-council-veto',
+    category: 'Voting Procedure',
+    title: 'Security Council & P5 Veto Power',
+    summary: 'Why the five Permanent Members can block substantive resolutions—and when veto does not apply.',
+    details: [
+      'The UN Security Council has 15 members: 10 elected non-permanent members and 5 Permanent Members (the P5): China, France, Russia, the United Kingdom, and the United States.',
+      'Substantive Veto: On any substantive vote (Draft Resolutions and Unfriendly Amendments), a single "No" vote from any P5 nation defeats the resolution—even if all 14 other members vote Yes.',
+      'Abstentions are NOT vetoes: If a P5 country abstains, the resolution can still pass as long as it reaches at least 9 Yes votes.',
+      'No Veto on Procedural Votes: P5 veto power does NOT apply to procedural motions (such as caucuses, setting the agenda, or closing debate).',
+      'Binding Power & SC-Only Verbs: Unlike General Assembly resolutions (which are recommendations), Security Council resolutions can be legally binding under the UN Charter—which is why strong operative verbs like "Demands", "Decides", "Authorizes", and "Condemns" are reserved for the Security Council.',
+    ],
+    remember: 'In General Assembly committees (like DISEC or SOCHUM), there is NO veto power—avoid SC-only verbs like "Demands" or "Authorizes".',
+  },
+  {
     id: 'decorum',
     category: 'Decorum & Conduct',
     title: 'Diplomatic Language & Decorum',
