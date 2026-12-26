@@ -61,21 +61,101 @@ const FOUR_STEPS = [
   },
 ];
 
-const HISTORY_POINTS = [
+const UN_MORE_POINTS = [
   {
-    year: '1921',
-    title: 'First student assembly',
-    text: 'University of Oxford students held the earliest recorded simulation of the League of Nations (the global group before the UN), followed by Harvard in 1923.',
+    label: 'Why it was founded',
+    text: 'The UN officially began on October 24, 1945, right after World War II. Fifty-one founding countries signed the UN Charter to prevent future global wars and build peaceful cooperation.',
   },
   {
-    year: '1947',
-    title: 'First "Model UN"',
-    text: 'After the UN began in 1945, Swarthmore College hosted the first recorded conference officially named Model United Nations.',
+    label: 'Who belongs to it',
+    text: 'Today, 193 Member States belong to the UN—almost every recognized nation on Earth. Its main headquarters is in New York, with major offices in Geneva, Vienna, and Nairobi.',
+  },
+  {
+    label: 'What it actually does',
+    text: 'UN agencies deliver emergency food and clean water, run vaccination campaigns (WHO, UNICEF), protect refugees (UNHCR), send peacekeepers to conflict zones, and negotiate global climate and human rights treaties.',
+  },
+  {
+    label: 'Key bodies you will hear about in MUN',
+    text: 'The General Assembly (where every country gets 1 equal vote), the Security Council (15 countries responsible for international peace, where 5 permanent members hold veto power), ECOSOC (economic and social issues), and the International Court of Justice.',
+  },
+];
+
+const MUN_MORE_POINTS = [
+  {
+    label: 'Representing policy, not yourself',
+    text: 'In MUN, you do not argue your own personal opinion. Even if you personally disagree with your assigned country, your job is to research its real government stance, history, and allies—just like a real diplomat.',
+  },
+  {
+    label: 'What a committee room looks like',
+    text: 'Most committees have 15 to 60 students, each representing a different country on one or two real global topics (such as cybersecurity, clean water, or space debris).',
+  },
+  {
+    label: 'How a conference weekend unfolds',
+    text: 'Conferences usually run 1 to 3 days across several timed sessions. You take turns giving 60–90 second speeches, form groups with allied countries during informal breaks (called caucuses), write a shared written plan (called a Draft Resolution), and vote on it at the end.',
+  },
+  {
+    label: 'What beginners prepare beforehand',
+    text: 'Before arriving, you read a short Background Guide from the conference, research your country, and usually write a 1–2 page summary called a Position Paper. Most conferences ask for formal clothing (Western Business Attire).',
+  },
+];
+
+const ROOM_MORE_POINTS = [
+  {
+    label: 'Chair (Head of the Dais)',
+    text: 'Sits at the front table (the Dais) with a gavel. The Chair calls on speakers, enforces the Rules of Procedure, and runs votes. The Chair stays neutral and never votes.',
+  },
+  {
+    label: 'Vice-Chair & Rapporteur',
+    text: 'Sit beside the Chair at the front desk. They run the countdown timer, maintain the Speakers’ List, verify that Draft Resolutions have enough signatures, and help count votes.',
+  },
+  {
+    label: 'Delegates (Sponsors & Signatories)',
+    text: 'Students representing countries. Delegates who write a Draft Resolution are called Sponsors; delegates who simply want to see it debated are called Signatories (signing does not force you to vote Yes).',
+  },
+  {
+    label: 'Pages / Admin Staff',
+    text: 'Because talking out loud while someone is giving a speech is not allowed, Pages quietly walk around the room carrying folded written notes between delegates or up to the Dais.',
+  },
+  {
+    label: 'Press Corps (at larger conferences)',
+    text: 'Student journalists who sit in the room, interview delegates during breaks, and publish articles or newsletters covering the committee’s progress.',
+  },
+];
+
+const WHY_JOIN_MORE_POINTS = [
+  {
+    label: 'Real-world communication',
+    text: 'Giving short, structured speeches and answering follow-up questions makes class presentations, debates, and future college or job interviews feel far less intimidating.',
+  },
+  {
+    label: 'Critical thinking & media literacy',
+    text: 'Researching a country forces you to look past headlines, check primary UN documents, and understand why different regions disagree on the same global problem.',
+  },
+  {
+    label: 'Handling disagreement calmly',
+    text: 'You learn how to disagree without being rude, listen carefully to the other side’s concerns, and propose compromises that win a majority vote.',
+  },
+  {
+    label: 'Community & recognition',
+    text: 'You meet curious students from other grades and schools, build lasting friendships during caucuses, and earn experience that stands out on school and university applications.',
+  },
+];
+
+const HISTORY_POINTS = [
+  {
+    year: '1921–1927',
+    title: 'Early Model League of Nations',
+    text: 'In November 1921, students at the University of Oxford held the earliest recorded simulation of an international assembly—modeling the League of Nations, the global body before the UN. Inspired by Oxford’s president Mir Mahmood, Harvard students held the first American assembly in January 1923, followed by larger multi-college assemblies at Syracuse University in 1927.',
+  },
+  {
+    year: '1945–1947',
+    title: 'The shift to "Model United Nations"',
+    text: 'After World War II, the United Nations officially replaced the League of Nations on October 24, 1945. Student assemblies quickly adapted to the new UN structure, and on April 5, 1947, Swarthmore College hosted the first recorded conference officially called "Model United Nations", bringing together over 150 students from 41 colleges.',
   },
   {
     year: '1953 to today',
-    title: 'Worldwide',
-    text: 'High school MUN grew after Harvard MUN began in 1953 and UNA-USA launched Global Classrooms in 1999, bringing MUN to students around the world.',
+    title: 'Growth into high schools worldwide',
+    text: 'Harvard launched Harvard Model United Nations (HMUN) for high school students in 1953, and international circuits like THIMUN began in The Hague in 1968. In 1999, UNA-USA launched Global Classrooms, helping spread standardized UNA-USA rules and MUN training to schools across continents.',
   },
 ];
 
@@ -88,6 +168,7 @@ export default function HomeScreen() {
   const [moreUN, setMoreUN] = useState(false);
   const [moreMUN, setMoreMUN] = useState(false);
   const [moreRoom, setMoreRoom] = useState(false);
+  const [moreWhy, setMoreWhy] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
 
   const fadeAnim = useRef(new Animated.Value(reducedMotion ? 1 : 0)).current;
@@ -114,6 +195,38 @@ export default function HomeScreen() {
     const ratio = Math.max(0, Math.min(1, contentOffset.y / maxScroll));
     setScrollProgress(ratio);
   };
+
+  const renderDetailBox = (items: { label: string; text: string }[]) => (
+    <View
+      style={[
+        styles.detailBox,
+        {
+          backgroundColor: theme.surface,
+          borderColor: theme.border,
+          borderLeftColor: theme.accent,
+        },
+      ]}>
+      {items.map((item, idx) => (
+        <View
+          key={item.label}
+          style={[
+            styles.detailItem,
+            idx > 0 && {
+              borderTopWidth: 1,
+              borderTopColor: theme.border,
+              paddingTop: 12,
+            },
+          ]}>
+          <Text style={[styles.detailLabel, { color: theme.text }]}>
+            {item.label}
+          </Text>
+          <Text style={[styles.detailText, { color: theme.textSecondary }]}>
+            {item.text}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
 
   return (
     <View style={[styles.root, { backgroundColor: theme.background }]}>
@@ -163,14 +276,7 @@ export default function HomeScreen() {
                 environment.
               </Text>
 
-              {moreUN && (
-                <Text
-                  style={[styles.extraDetail, { color: theme.textSecondary }]}>
-                  Started in 1945 after World War II, the UN brings 193
-                  countries together so nations can solve disagreements through
-                  discussion instead of conflict.
-                </Text>
-              )}
+              {moreUN && renderDetailBox(UN_MORE_POINTS)}
 
               <Pressable
                 accessibilityRole="button"
@@ -193,14 +299,7 @@ export default function HomeScreen() {
                 work with other students to find a shared plan.
               </Text>
 
-              {moreMUN && (
-                <Text
-                  style={[styles.extraDetail, { color: theme.textSecondary }]}>
-                  Instead of sharing your personal opinion, you speak for your
-                  assigned country and look for solutions that other countries
-                  can agree on too.
-                </Text>
-              )}
+              {moreMUN && renderDetailBox(MUN_MORE_POINTS)}
 
               <Pressable
                 accessibilityRole="button"
@@ -305,14 +404,7 @@ export default function HomeScreen() {
                 </View>
               </View>
 
-              {moreRoom && (
-                <Text
-                  style={[styles.extraDetail, { color: theme.textSecondary }]}>
-                  A Vice-Chair helps track time and votes at the front desk, and
-                  Pages quietly deliver written notes between delegates while
-                  someone is speaking.
-                </Text>
-              )}
+              {moreRoom && renderDetailBox(ROOM_MORE_POINTS)}
 
               <Pressable
                 accessibilityRole="button"
@@ -385,6 +477,17 @@ export default function HomeScreen() {
                   </View>
                 </View>
               </View>
+
+              {moreWhy && renderDetailBox(WHY_JOIN_MORE_POINTS)}
+
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setMoreWhy((v) => !v)}
+                style={styles.learnMoreBtn}>
+                <Text style={[styles.learnMoreText, { color: theme.accent }]}>
+                  {moreWhy ? 'Show less' : 'Learn more'}
+                </Text>
+              </Pressable>
             </View>
 
             {/* 7. How did it start? (Closed until tapped) */}
@@ -536,11 +639,26 @@ const styles = StyleSheet.create({
     fontSize: TypeScale.body,
     lineHeight: 24,
   },
-  extraDetail: {
+  detailBox: {
+    borderWidth: 1,
+    borderLeftWidth: 3,
+    borderRadius: Radius,
+    padding: 16,
+    gap: 12,
+    marginTop: 4,
+  },
+  detailItem: {
+    gap: 4,
+  },
+  detailLabel: {
+    fontFamily: FontFamily.heading,
+    fontSize: TypeScale.subhead,
+    fontWeight: '600',
+  },
+  detailText: {
     fontFamily: FontFamily.body,
     fontSize: TypeScale.body,
-    lineHeight: 24,
-    marginTop: 4,
+    lineHeight: 23,
   },
   learnMoreBtn: {
     alignSelf: 'flex-start',
