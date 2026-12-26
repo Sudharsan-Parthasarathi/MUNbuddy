@@ -84,9 +84,9 @@ export default function HomeScreen() {
   };
 
   const renderBenefitArt = (id: BenefitItem['id']) => {
-    if (id === 'speaking') return <SpeakingIllustration size={46} />;
-    if (id === 'research') return <ResearchIllustration size={46} />;
-    return <NegotiationIllustration size={46} />;
+    if (id === 'speaking') return <SpeakingIllustration size={84} />;
+    if (id === 'research') return <ResearchIllustration size={84} />;
+    return <NegotiationIllustration size={84} />;
   };
 
   return (
