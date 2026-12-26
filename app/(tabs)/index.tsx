@@ -16,6 +16,7 @@ import Colors from '@/constants/Colors';
 import { FontFamily, Radius, TypeScale } from '@/constants/Typography';
 import { useColorScheme } from '@/components/useColorScheme';
 import { ResponsiveContainer } from '@/components/ResponsiveContainer';
+import { DeepLinkList, type CrossLinkItem } from '@/components/DeepLink';
 import { DiplomaticButton } from '@/components/DiplomaticButton';
 import {
   CommitteeRoomIllustration,
@@ -299,7 +300,32 @@ export default function HomeScreen() {
                 work with other students to find a shared plan.
               </Text>
 
-              {moreMUN && renderDetailBox(MUN_MORE_POINTS)}
+              {moreMUN && (
+                <>
+                  {renderDetailBox(MUN_MORE_POINTS)}
+                  <DeepLinkList
+                    heading="SEE WHAT THESE LOOK LIKE"
+                    links={[
+                      {
+                        label: 'See sample Background Guide',
+                        href: '/docs?doc=background-guide&from=Home',
+                      },
+                      {
+                        label: 'See sample Position Paper',
+                        href: '/docs?doc=position-paper&from=Home',
+                      },
+                      {
+                        label: 'See Moderated & Unmoderated Caucuses',
+                        href: '/flow/motions-caucuses',
+                      },
+                      {
+                        label: 'See Dress Code & MUN Glossary',
+                        href: '/glossary?item=wba',
+                      },
+                    ]}
+                  />
+                </>
+              )}
 
               <Pressable
                 accessibilityRole="button"
@@ -360,6 +386,16 @@ export default function HomeScreen() {
                         ]}>
                         {item.text}
                       </Text>
+                      {item.step === '04' && (
+                        <DeepLinkList
+                          links={[
+                            {
+                              label: 'See sample Draft Resolution',
+                              href: '/docs?doc=draft-resolution&from=Home',
+                            },
+                          ]}
+                        />
+                      )}
                     </View>
                   </View>
                 ))}
@@ -404,7 +440,28 @@ export default function HomeScreen() {
                 </View>
               </View>
 
-              {moreRoom && renderDetailBox(ROOM_MORE_POINTS)}
+              {moreRoom && (
+                <>
+                  {renderDetailBox(ROOM_MORE_POINTS)}
+                  <DeepLinkList
+                    heading="GO DEEPER"
+                    links={[
+                      {
+                        label: 'See Sponsors vs. Signatories rule',
+                        href: '/rules?item=sponsors-signatories&from=Home',
+                      },
+                      {
+                        label: 'See sample Committee Note',
+                        href: '/docs?doc=committee-note&from=Home',
+                      },
+                      {
+                        label: "See General Speakers' List step",
+                        href: '/flow/gsl',
+                      },
+                    ]}
+                  />
+                </>
+              )}
 
               <Pressable
                 accessibilityRole="button"

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
 import {
   Animated,
   LayoutAnimation,
@@ -24,6 +25,7 @@ import {
 } from '@/components/CountryPlacard';
 import { TimerRing } from '@/components/TimerRing';
 import { StateNotice } from '@/components/StateNotice';
+import { DeepLinkList, ReturnBanner } from '@/components/DeepLink';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 
 if (
@@ -42,10 +44,22 @@ const PRESETS = [
 ];
 
 export default function LiveCommitteeDashboardScreen() {
+  const { preset: targetPreset, focus: targetFocus, from } =
+    useLocalSearchParams<{
+      preset?: string;
+      focus?: string;
+      from?: string;
+    }>();
   const scheme = useColorScheme();
   const theme = Colors[scheme];
   const reducedMotion = useReducedMotion();
   const { width } = useWindowDimensions();
+
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const quorumPanelY = useRef<number>(0);
+  const [highlightedPanel, setHighlightedPanel] = useState<
+    'timer' | 'quorum' | 'vote' | null
+  >(null);
 
   const isThreeCol = width >= 1120;
   const isTwoCol = width >= 768 && width < 1120;
@@ -250,8 +264,39 @@ export default function LiveCommitteeDashboardScreen() {
 
   const currentSpeaker = speakers[0] ?? null;
 
+  useEffect(() => {
+    if (targetPreset) {
+      const secs = parseInt(targetPreset, 10);
+      const found = PRESETS.find((p) => p.seconds === secs);
+      if (found) {
+        setRunning(false);
+        setActivePresetLabel(found.label);
+        setInitialSeconds(found.seconds);
+        setRemaining(found.seconds);
+        setHighlightedPanel('timer');
+        const t = setTimeout(() => setHighlightedPanel(null), 2200);
+        return () => clearTimeout(t);
+      }
+    }
+    if (targetFocus === 'quorum' || targetFocus === 'vote') {
+      setHighlightedPanel(targetFocus);
+      const t1 = setTimeout(() => {
+        scrollRef.current?.scrollTo({
+          y: Math.max(0, quorumPanelY.current - 16),
+          animated: true,
+        });
+      }, 200);
+      const t2 = setTimeout(() => setHighlightedPanel(null), 2200);
+      return () => {
+        clearTimeout(t1);
+        clearTimeout(t2);
+      };
+    }
+  }, [targetPreset, targetFocus]);
+
   return (
     <ScrollView
+      ref={scrollRef}
       style={[styles.screen, { backgroundColor: theme.background }]}
       contentContainerStyle={styles.scrollContent}
       showsVerticalScrollIndicator={false}>
@@ -263,6 +308,7 @@ export default function LiveCommitteeDashboardScreen() {
             paddingHorizontal: isThreeCol || isTwoCol ? 24 : 16,
           },
         ]}>
+        <ReturnBanner from={from} />
         {/* Editorial Left-Aligned Header */}
         <View style={[styles.headerRow, { borderBottomColor: theme.border }]}>
           <View style={styles.headerText}>
@@ -331,7 +377,9 @@ export default function LiveCommitteeDashboardScreen() {
                 isTwoCol && styles.colHalf,
                 {
                   backgroundColor: theme.surface,
-                  borderColor: theme.border,
+                  borderColor:
+                    highlightedPanel === 'timer' ? theme.accent : theme.border,
+                  borderWidth: highlightedPanel === 'timer' ? 2 : 1,
                 },
               ]}>
               <Text style={[styles.sectionTag, { color: theme.textSecondary }]}>
@@ -633,13 +681,23 @@ export default function LiveCommitteeDashboardScreen() {
 
             {/* COLUMN 3: QUORUM TABLE & LIVE VOTE TALLY */}
             <View
+              onLayout={(e) => {
+                quorumPanelY.current = e.nativeEvent.layout.y;
+              }}
               style={[
                 styles.panel,
                 isThreeCol && styles.colThird,
                 isTwoCol && styles.colFull,
                 {
                   backgroundColor: theme.surface,
-                  borderColor: theme.border,
+                  borderColor:
+                    highlightedPanel === 'quorum' || highlightedPanel === 'vote'
+                      ? theme.accent
+                      : theme.border,
+                  borderWidth:
+                    highlightedPanel === 'quorum' || highlightedPanel === 'vote'
+                      ? 2
+                      : 1,
                 },
               ]}>
               <Text style={[styles.sectionTag, { color: theme.textSecondary }]}>
@@ -980,6 +1038,19 @@ export default function LiveCommitteeDashboardScreen() {
                     </Text>
                   </Animated.View>
                 )}
+
+                <DeepLinkList
+                  links={[
+                    {
+                      label: 'See Quorum Thresholds rule',
+                      href: '/rules?item=quorum&from=Timer',
+                    },
+                    {
+                      label: 'See Procedural vs. Substantive Votes rule',
+                      href: '/rules?item=procedural-vs-substantive&from=Timer',
+                    },
+                  ]}
+                />
               </View>
             </View>
           </View>

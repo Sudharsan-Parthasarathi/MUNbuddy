@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
 import {
   Pressable,
   ScrollView,
@@ -15,19 +16,126 @@ import {
   ResponsiveContainer,
   useResponsive,
 } from '@/components/ResponsiveContainer';
+import {
+  DeepLinkList,
+  ReturnBanner,
+  type CrossLinkItem,
+} from '@/components/DeepLink';
 import { RULE_CATEGORIES, UNA_USA_RULES, RuleItem } from '@/data/rulesOfProcedure';
 
+const RULE_OUTGOING_LINKS: Record<string, CrossLinkItem[]> = {
+  'roll-call': [
+    { label: 'See Roll Call step in Flow', href: '/flow/roll-call' },
+    { label: 'Open Quorum Calculator', href: '/timer?focus=quorum&from=Rules' },
+  ],
+  quorum: [
+    { label: 'Open Quorum Calculator', href: '/timer?focus=quorum&from=Rules' },
+  ],
+  gsl: [
+    { label: 'See sample 90s GSL Speech', href: '/docs?doc=gsl-speech&from=Rules' },
+    { label: 'Practice with 90s GSL Timer', href: '/timer?preset=90&from=Rules' },
+  ],
+  'mod-caucus': [
+    {
+      label: 'See Moderated Caucus exact wording',
+      href: '/motions?item=motion-mod-caucus&from=Rules',
+    },
+  ],
+  'unmod-caucus': [
+    {
+      label: 'See Unmoderated Caucus exact wording',
+      href: '/motions?item=motion-unmod-caucus&from=Rules',
+    },
+  ],
+  yields: [
+    {
+      label: 'See Point of Information wording',
+      href: '/motions?item=point-of-information&from=Rules',
+    },
+  ],
+  'right-of-reply': [
+    {
+      label: 'See sample Written Right of Reply',
+      href: '/docs?doc=right-of-reply-note&from=Rules',
+    },
+  ],
+  'sponsors-signatories': [
+    {
+      label: 'See sample Draft Resolution',
+      href: '/docs?doc=draft-resolution&from=Rules',
+    },
+  ],
+  amendments: [
+    {
+      label: 'See sample Friendly Amendment',
+      href: '/docs?doc=friendly-amendment&from=Rules',
+    },
+    {
+      label: 'See sample Unfriendly Amendment',
+      href: '/docs?doc=unfriendly-amendment&from=Rules',
+    },
+  ],
+  'procedural-vs-substantive': [
+    { label: 'Open Live Vote Tally', href: '/timer?focus=vote&from=Rules' },
+  ],
+  'roll-call-vote': [
+    {
+      label: 'See Roll Call Vote exact wording',
+      href: '/motions?item=motion-roll-call-vote&from=Rules',
+    },
+  ],
+  decorum: [
+    {
+      label: 'See Dress Code & MUN Glossary',
+      href: '/glossary?item=wba',
+    },
+  ],
+};
+
 export default function RulesScreen() {
+  const { item: targetItem, from } = useLocalSearchParams<{
+    item?: string;
+    from?: string;
+  }>();
   const colorScheme = useColorScheme();
   const theme = Colors[colorScheme];
   const isDark = colorScheme === 'dark';
   const { isWide } = useResponsive();
+
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const gridTopOffset = useRef<number>(0);
+  const itemOffsets = useRef<Record<string, number>>({});
 
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [expandedIds, setExpandedIds] = useState<string[]>(
     isWide ? UNA_USA_RULES.map((r) => r.id) : [UNA_USA_RULES[0].id]
   );
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!targetItem) return;
+    setSearch('');
+    setSelectedCategory('All');
+    setExpandedIds((prev) =>
+      prev.includes(targetItem) ? prev : [...prev, targetItem]
+    );
+    setHighlightedId(targetItem);
+    const t1 = setTimeout(() => {
+      const y = itemOffsets.current[targetItem];
+      if (typeof y === 'number') {
+        scrollRef.current?.scrollTo({
+          y: Math.max(0, gridTopOffset.current + y - 16),
+          animated: true,
+        });
+      }
+    }, 180);
+    const t2 = setTimeout(() => setHighlightedId(null), 2200);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [targetItem]);
 
   const toggleRule = (id: string) => {
     setExpandedIds((prev) =>
@@ -53,10 +161,12 @@ export default function RulesScreen() {
 
   return (
     <ScrollView
+      ref={scrollRef}
       style={[styles.container, { backgroundColor: theme.background }]}
       contentContainerStyle={styles.scrollContent}
       showsVerticalScrollIndicator={false}>
       <ResponsiveContainer>
+        <ReturnBanner from={from} />
         {isWide && (
           <View style={styles.pageHeader}>
             <Text style={[styles.pageTitle, { color: theme.text }]}>
@@ -111,20 +221,32 @@ export default function RulesScreen() {
           </View>
         </View>
 
-        <View style={[styles.grid, isWide && styles.gridWide]}>
+        <View
+          onLayout={(e) => {
+            gridTopOffset.current = e.nativeEvent.layout.y;
+          }}
+          style={[styles.grid, isWide && styles.gridWide]}>
           {filteredRules.map((rule: RuleItem) => {
             const isOpen = expandedIds.includes(rule.id);
+            const isHighlighted = highlightedId === rule.id;
             return (
               <Pressable
                 key={rule.id}
+                onLayout={(e) => {
+                  itemOffsets.current[rule.id] = e.nativeEvent.layout.y;
+                }}
                 onPress={() => toggleRule(rule.id)}
                 style={[
                   styles.card,
                   isWide && styles.cardWide,
                   cardShadow(isDark),
                   {
-                    backgroundColor: theme.surface,
-                    borderColor: isOpen ? theme.tint : theme.border,
+                    backgroundColor: isHighlighted
+                      ? theme.accentSubtle
+                      : theme.surface,
+                    borderColor:
+                      isHighlighted || isOpen ? theme.tint : theme.border,
+                    borderWidth: isHighlighted ? 2 : 1,
                   },
                 ]}>
                 <View style={styles.cardTop}>
@@ -177,6 +299,10 @@ export default function RulesScreen() {
                         {rule.remember}
                       </Text>
                     </View>
+
+                    {RULE_OUTGOING_LINKS[rule.id] && (
+                      <DeepLinkList links={RULE_OUTGOING_LINKS[rule.id]} />
+                    )}
                   </View>
                 )}
               </Pressable>

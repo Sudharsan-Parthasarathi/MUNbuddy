@@ -6,10 +6,136 @@ import Colors from '@/constants/Colors';
 import { FontFamily, Radius, TypeScale } from '@/constants/Typography';
 import { useColorScheme } from '@/components/useColorScheme';
 import { ResponsiveContainer } from '@/components/ResponsiveContainer';
+import { DeepLinkList, type CrossLinkItem } from '@/components/DeepLink';
 import { DiplomaticButton } from '@/components/DiplomaticButton';
 import { StateNotice } from '@/components/StateNotice';
 import { FLOW_OF_DEBATE } from '@/data/flowOfDebate';
 import { copyOrShareText } from '@/utils/clipboard';
+
+const STEP_CROSS_LINKS: Record<string, CrossLinkItem[]> = {
+  'roll-call': [
+    {
+      label: 'See Present vs. Present and Voting rule',
+      href: '/rules?item=roll-call&from=Roll+call',
+    },
+    {
+      label: 'Open Quorum Calculator',
+      href: '/timer?focus=quorum&from=Roll+call',
+    },
+    {
+      label: 'See sample Committee Note (late arrival)',
+      href: '/docs?doc=committee-note&from=Roll+call',
+    },
+  ],
+  'setting-agenda': [
+    {
+      label: 'See Point of Parliamentary Inquiry wording',
+      href: '/motions?item=point-parliamentary-inquiry&from=Setting+the+agenda',
+    },
+    {
+      label: 'See Procedural vs. Substantive Votes rule',
+      href: '/rules?item=procedural-vs-substantive&from=Setting+the+agenda',
+    },
+  ],
+  gsl: [
+    {
+      label: 'See sample 90s Opening GSL Speech',
+      href: '/docs?doc=gsl-speech&from=General+Speakers+List',
+    },
+    {
+      label: 'See Yielding Remaining Time rule',
+      href: '/rules?item=yields&from=General+Speakers+List',
+    },
+    {
+      label: 'See Motion to Set Speaking Time wording',
+      href: '/motions?item=motion-set-speaking-time&from=General+Speakers+List',
+    },
+    {
+      label: 'Practice with 90s GSL Timer',
+      href: '/timer?preset=90&from=General+Speakers+List',
+    },
+  ],
+  'motions-caucuses': [
+    {
+      label: 'See Moderated Caucus exact wording',
+      href: '/motions?item=motion-mod-caucus&from=Motions+and+caucuses',
+    },
+    {
+      label: 'See Unmoderated Caucus exact wording',
+      href: '/motions?item=motion-unmod-caucus&from=Motions+and+caucuses',
+    },
+    {
+      label: 'Practice with 60s Mod Timer',
+      href: '/timer?preset=60&from=Motions+and+caucuses',
+    },
+  ],
+  'working-papers': [
+    {
+      label: 'See sample Working Paper',
+      href: '/docs?doc=working-paper&from=Working+papers',
+    },
+    {
+      label: 'See Unmoderated Caucus wording',
+      href: '/motions?item=motion-unmod-caucus&from=Working+papers',
+    },
+  ],
+  'draft-resolutions': [
+    {
+      label: 'See sample Draft Resolution',
+      href: '/docs?doc=draft-resolution&from=Draft+resolutions',
+    },
+    {
+      label: 'Browse Preambulatory & Operative Clauses',
+      href: '/docs?section=clauses&from=Draft+resolutions',
+    },
+    {
+      label: 'See Motion to Introduce Draft Resolution wording',
+      href: '/motions?item=motion-introduce-dr&from=Draft+resolutions',
+    },
+  ],
+  amendments: [
+    {
+      label: 'See sample Friendly Amendment',
+      href: '/docs?doc=friendly-amendment&from=Amendments',
+    },
+    {
+      label: 'See sample Unfriendly Amendment',
+      href: '/docs?doc=unfriendly-amendment&from=Amendments',
+    },
+    {
+      label: 'See Friendly vs. Unfriendly Amendments rule',
+      href: '/rules?item=amendments&from=Amendments',
+    },
+  ],
+  'voting-procedure': [
+    {
+      label: 'See Motion to Close Debate wording',
+      href: '/motions?item=motion-close-debate&from=Voting+procedure',
+    },
+    {
+      label: 'See Roll Call Vote wording',
+      href: '/motions?item=motion-roll-call-vote&from=Voting+procedure',
+    },
+    {
+      label: 'See Divide the Question wording',
+      href: '/motions?item=motion-divide-question&from=Voting+procedure',
+    },
+    {
+      label: 'Open Live Vote Tally',
+      href: '/timer?focus=vote&from=Voting+procedure',
+    },
+  ],
+  adjournment: [
+    {
+      label: 'See Suspend the Meeting wording',
+      href: '/motions?item=motion-suspend-meeting&from=Adjournment',
+    },
+    {
+      label: 'See Adjourn the Meeting wording',
+      href: '/motions?item=motion-adjourn-meeting&from=Adjournment',
+    },
+  ],
+};
 
 export default function FlowStepDetailScreen() {
   const { stepId } = useLocalSearchParams<{ stepId: string }>();
@@ -174,6 +300,16 @@ export default function FlowStepDetailScreen() {
               </View>
             ))}
           </View>
+
+          {/* Related Motions, Rules, Samples & Tools */}
+          {STEP_CROSS_LINKS[step.id] && (
+            <View style={[styles.block, { borderTopWidth: 1, borderTopColor: theme.border }]}>
+              <DeepLinkList
+                heading="RELATED WORDING, SAMPLES & TOOLS"
+                links={STEP_CROSS_LINKS[step.id]}
+              />
+            </View>
+          )}
         </View>
 
         <View style={styles.footerActions}>

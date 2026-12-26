@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
 import {
   Platform,
   Pressable,
@@ -16,18 +17,85 @@ import {
   ResponsiveContainer,
   useResponsive,
 } from '@/components/ResponsiveContainer';
+import {
+  DeepLinkList,
+  ReturnBanner,
+  type CrossLinkItem,
+} from '@/components/DeepLink';
 import { SAMPLE_DOCUMENTS } from '@/data/sampleDocuments';
 import { OPERATIVE_CLAUSES, PREAMBULATORY_CLAUSES } from '@/data/clauses';
 import { copyOrShareText } from '@/utils/clipboard';
 
+const DOC_OUTGOING_LINKS: Record<string, CrossLinkItem[]> = {
+  'draft-resolution': [
+    {
+      label: 'See Motion to Introduce Draft Resolution wording',
+      href: '/motions?item=motion-introduce-dr&from=Docs',
+    },
+    {
+      label: 'See Sponsors vs. Signatories rule',
+      href: '/rules?item=sponsors-signatories&from=Docs',
+    },
+  ],
+  'friendly-amendment': [
+    {
+      label: 'See Friendly vs. Unfriendly Amendments rule',
+      href: '/rules?item=amendments&from=Docs',
+    },
+  ],
+  'unfriendly-amendment': [
+    {
+      label: 'See Friendly vs. Unfriendly Amendments rule',
+      href: '/rules?item=amendments&from=Docs',
+    },
+  ],
+  'right-of-reply-note': [
+    {
+      label: 'See Right of Reply rule',
+      href: '/rules?item=right-of-reply&from=Docs',
+    },
+  ],
+  'gsl-speech': [
+    {
+      label: 'Practice with 90s GSL Timer',
+      href: '/timer?preset=90&from=Docs',
+    },
+    {
+      label: 'See Yielding Remaining Time rule',
+      href: '/rules?item=yields&from=Docs',
+    },
+  ],
+  'committee-note': [
+    {
+      label: 'See Roll Call step in Flow',
+      href: '/flow/roll-call',
+    },
+  ],
+};
+
 export default function DocsScreen() {
+  const {
+    doc: targetDoc,
+    section: targetSection,
+    clauseType: targetClauseType,
+    from,
+  } = useLocalSearchParams<{
+    doc?: string;
+    section?: string;
+    clauseType?: string;
+    from?: string;
+  }>();
   const colorScheme = useColorScheme();
   const theme = Colors[colorScheme];
   const isDark = colorScheme === 'dark';
   const { isWide, isDesktop } = useResponsive();
 
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const paperY = useRef<number>(0);
+
   const [section, setSection] = useState<'samples' | 'clauses'>('samples');
   const [selectedDocId, setSelectedDocId] = useState(SAMPLE_DOCUMENTS[0].id);
+  const [highlightedDoc, setHighlightedDoc] = useState(false);
   const [copiedDoc, setCopiedDoc] = useState(false);
 
   const [clauseType, setClauseType] = useState<'Preambulatory' | 'Operative'>(
@@ -35,6 +103,32 @@ export default function DocsScreen() {
   );
   const [clauseSearch, setClauseSearch] = useState('');
   const [copiedClause, setCopiedClause] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (targetSection === 'clauses') {
+      setSection('clauses');
+      if (targetClauseType === 'Operative' || targetClauseType === 'Preambulatory') {
+        setClauseType(targetClauseType);
+      }
+      return;
+    }
+    if (targetDoc && SAMPLE_DOCUMENTS.some((d) => d.id === targetDoc)) {
+      setSection('samples');
+      setSelectedDocId(targetDoc);
+      setHighlightedDoc(true);
+      const t1 = setTimeout(() => {
+        scrollRef.current?.scrollTo({
+          y: Math.max(0, paperY.current - 16),
+          animated: true,
+        });
+      }, 180);
+      const t2 = setTimeout(() => setHighlightedDoc(false), 2200);
+      return () => {
+        clearTimeout(t1);
+        clearTimeout(t2);
+      };
+    }
+  }, [targetDoc, targetSection, targetClauseType]);
 
   const selectedDoc =
     SAMPLE_DOCUMENTS.find((d) => d.id === selectedDocId) ?? SAMPLE_DOCUMENTS[0];
@@ -73,10 +167,12 @@ export default function DocsScreen() {
 
   return (
     <ScrollView
+      ref={scrollRef}
       style={[styles.container, { backgroundColor: theme.background }]}
       contentContainerStyle={styles.scrollContent}
       showsVerticalScrollIndicator={false}>
       <ResponsiveContainer>
+        <ReturnBanner from={from} />
         {/* Top Header + Segmented Switch */}
         <View style={[styles.topBar, isWide && styles.topBarWide]}>
           {isWide && (
@@ -111,7 +207,7 @@ export default function DocsScreen() {
                       section === 'samples' ? '#FFFFFF' : theme.textSecondary,
                   },
                 ]}>
-                Sample Docs (6)
+                Sample Docs ({SAMPLE_DOCUMENTS.length})
               </Text>
             </Pressable>
             <Pressable
@@ -272,12 +368,16 @@ export default function DocsScreen() {
 
             {/* Right Document Paper Pane */}
             <View
+              onLayout={(e) => {
+                paperY.current = e.nativeEvent.layout.y;
+              }}
               style={[
                 styles.paperPane,
                 cardShadow(isDark),
                 {
                   backgroundColor: theme.surface,
-                  borderColor: theme.border,
+                  borderColor: highlightedDoc ? theme.accent : theme.border,
+                  borderWidth: highlightedDoc ? 2 : 1,
                 },
               ]}>
               <View
@@ -315,6 +415,15 @@ export default function DocsScreen() {
               <Text selectable style={[styles.paperText, { color: theme.text }]}>
                 {selectedDoc.content}
               </Text>
+
+              {DOC_OUTGOING_LINKS[selectedDoc.id] && (
+                <View style={{ paddingHorizontal: 20, paddingBottom: 20 }}>
+                  <DeepLinkList
+                    heading="RELATED RULES & TOOLS"
+                    links={DOC_OUTGOING_LINKS[selectedDoc.id]}
+                  />
+                </View>
+              )}
             </View>
           </View>
         ) : (

@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
 import {
   LayoutAnimation,
   Platform,
@@ -15,11 +16,55 @@ import Colors from '@/constants/Colors';
 import { FontFamily, Radius, TypeScale } from '@/constants/Typography';
 import { useColorScheme } from '@/components/useColorScheme';
 import { ResponsiveContainer } from '@/components/ResponsiveContainer';
+import {
+  DeepLinkList,
+  ReturnBanner,
+  type CrossLinkItem,
+} from '@/components/DeepLink';
 import { DiplomaticButton } from '@/components/DiplomaticButton';
 import { StateNotice } from '@/components/StateNotice';
 import { POINTS_AND_MOTIONS, PointOrMotion } from '@/data/pointsAndMotions';
 import { copyOrShareText } from '@/utils/clipboard';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+
+const MOTION_OUTGOING_LINKS: Record<string, CrossLinkItem[]> = {
+  'point-of-information': [
+    {
+      label: 'See Yielding Remaining Time rule',
+      href: '/rules?item=yields&from=Motions',
+    },
+  ],
+  'motion-close-debate': [
+    {
+      label: 'See Voting Procedure step in Flow',
+      href: '/flow/voting-procedure',
+    },
+  ],
+  'motion-unmod-caucus': [
+    {
+      label: 'Practice with 15m Unmod Timer',
+      href: '/timer?preset=900&from=Motions',
+    },
+  ],
+  'motion-mod-caucus': [
+    {
+      label: 'Practice with 60s Mod Timer',
+      href: '/timer?preset=60&from=Motions',
+    },
+  ],
+  'motion-introduce-dr': [
+    {
+      label: 'See sample Draft Resolution',
+      href: '/docs?doc=draft-resolution&from=Motions',
+    },
+  ],
+  'motion-roll-call-vote': [
+    {
+      label: 'See Roll Call Vote & Rights rule',
+      href: '/rules?item=roll-call-vote&from=Motions',
+    },
+  ],
+};
 
 if (
   Platform.OS === 'android' &&
@@ -31,16 +76,47 @@ if (
 type FilterType = 'All' | 'Point' | 'Motion' | 'Interruptible';
 
 export default function MotionsScreen() {
+  const { item: targetItem, from } = useLocalSearchParams<{
+    item?: string;
+    from?: string;
+  }>();
   const scheme = useColorScheme();
   const theme = Colors[scheme];
   const reducedMotion = useReducedMotion();
+
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const itemOffsets = useRef<Record<string, number>>({});
+  const listTopOffset = useRef<number>(0);
 
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<FilterType>('All');
   const [expandedId, setExpandedId] = useState<string | null>(
     POINTS_AND_MOTIONS[0].id
   );
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!targetItem) return;
+    setSearch('');
+    setFilter('All');
+    setExpandedId(targetItem);
+    setHighlightedId(targetItem);
+    const t1 = setTimeout(() => {
+      const y = itemOffsets.current[targetItem];
+      if (typeof y === 'number') {
+        scrollRef.current?.scrollTo({
+          y: Math.max(0, listTopOffset.current + y - 16),
+          animated: true,
+        });
+      }
+    }, 180);
+    const t2 = setTimeout(() => setHighlightedId(null), 2200);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [targetItem]);
 
   const items = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -75,10 +151,12 @@ export default function MotionsScreen() {
 
   return (
     <ScrollView
+      ref={scrollRef}
       style={[styles.screen, { backgroundColor: theme.background }]}
       contentContainerStyle={styles.scrollContent}
       showsVerticalScrollIndicator={false}>
       <ResponsiveContainer maxWidth={860}>
+        <ReturnBanner from={from} />
         {/* Header */}
         <View style={[styles.header, { borderBottomColor: theme.border }]}>
           <Text style={[styles.eyebrow, { color: theme.textSecondary }]}>
@@ -155,22 +233,33 @@ export default function MotionsScreen() {
           />
         ) : (
           <View
+            onLayout={(e) => {
+              listTopOffset.current = e.nativeEvent.layout.y;
+            }}
             style={[
               styles.listSurface,
               { backgroundColor: theme.surface, borderColor: theme.border },
             ]}>
             {items.map((item: PointOrMotion, idx: number) => {
               const isOpen = expandedId === item.id;
+              const isHighlighted = highlightedId === item.id;
               const wordingKey = `${item.id}-wording`;
               const exampleKey = `${item.id}-example`;
 
               return (
                 <View
                   key={item.id}
+                  onLayout={(e) => {
+                    itemOffsets.current[item.id] = e.nativeEvent.layout.y;
+                  }}
                   style={[
                     idx > 0 && {
                       borderTopWidth: 1,
                       borderTopColor: theme.border,
+                    },
+                    isHighlighted && {
+                      borderLeftWidth: 4,
+                      borderLeftColor: theme.accent,
                     },
                   ]}>
                   <Pressable
@@ -458,6 +547,10 @@ export default function MotionsScreen() {
                           {item.chairResponse}
                         </Text>
                       </View>
+
+                      {MOTION_OUTGOING_LINKS[item.id] && (
+                        <DeepLinkList links={MOTION_OUTGOING_LINKS[item.id]} />
+                      )}
                     </View>
                   )}
                 </View>

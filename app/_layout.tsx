@@ -70,6 +70,13 @@ function RootLayoutNav() {
           }}
         />
         <Stack.Screen
+          name="glossary"
+          options={{
+            title: 'MUN Glossary & Etiquette',
+            headerBackTitle: 'Back',
+          }}
+        />
+        <Stack.Screen
           name="modal"
           options={{ presentation: 'modal', title: 'About MUNbuddy' }}
         />

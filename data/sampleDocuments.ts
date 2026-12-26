@@ -190,4 +190,96 @@ We request 30 seconds to formally clarify the record.
 Respectfully,
 Delegation of [Your Country]`,
   },
+  {
+    id: 'background-guide',
+    title: 'Background Guide (Sample)',
+    tag: 'Sample · Pre-Conference',
+    whenUsed:
+      'Sent by the Chair before the conference begins so delegates understand the topic history, key questions, and starting research.',
+    checklist: [
+      'Read the Topic Overview and Questions a Resolution Must Answer (QARMAs) first',
+      'Highlight past UN resolutions mentioned so you can cite them in your Position Paper',
+      'Use the guide as a starting point, then research your own country’s specific policy',
+    ],
+    content: `SAMPLE BACKGROUND GUIDE
+Committee: Disarmament and International Security Committee (DISEC)
+Topic: Securing Critical Infrastructure Against State-Sponsored Cyber Operations
+Prepared by: The Dais (Chair & Vice-Chair)
+
+1. Introduction & Why This Matters
+Modern hospitals, power grids, water treatment plants, and banking systems depend on connected networks. A single coordinated cyberattack can disrupt essential civilian life across borders without a single conventional weapon being fired.
+
+2. Key Past UN Actions
+- 2015 UN Group of Governmental Experts (GGE) Report (A/70/174): Established 11 voluntary norms of responsible state behavior, including Norm F (states should not knowingly damage critical civilian infrastructure).
+- General Assembly Resolution 75/240 (2020): Renewed the Open-Ended Working Group (OEWG) to build global cyber capacity.
+
+3. Questions a Resolution Must Answer (QARMAs)
+- How should Member States define "critical civilian infrastructure"?
+- How can developed nations help developing states build national cyber defense teams (CERTs) without violating sovereignty?
+- What voluntary confidence-building measures can prevent accidental escalation during a cyber incident?
+
+4. Starting Research Tips for Delegates
+Look up your country’s national cybersecurity strategy, whether it has a national CERT, and how it voted on GA Resolution 75/240.`,
+  },
+  {
+    id: 'gsl-speech',
+    title: 'Opening GSL Speech — 90s (Sample)',
+    tag: 'Sample · Formal Debate',
+    whenUsed:
+      'Delivered on the General Speakers’ List to introduce your country’s stance, propose one concrete solution, and attract allies to your bloc.',
+    checklist: [
+      'Start with "Honorable Chair, fellow delegates..."',
+      'Speak in the third person ("The Republic of Estonia believes...")',
+      'Aim for 150–190 words (~75–85 seconds at a calm pace)',
+      'Always end by yielding your remaining time (to the Chair, a Delegate, or Questions)',
+    ],
+    content: `SAMPLE 90-SECOND OPENING GSL SPEECH
+Delegation: Republic of Estonia
+Committee: DISEC
+Topic: Securing Critical Infrastructure Against Cyber Operations
+
+“Honorable Chair, fellow delegates,
+
+In 2007, hospitals, banks, and public ministries across Estonia faced a nationwide wave of cyberattacks. That moment taught our nation a lesson every country here must remember: digital security is national security.
+
+Today, nearly 99 percent of Estonia’s public services operate online—not because we face fewer threats, but because we invested in resilient, decentralized defense. Yet dozens of developing Member States still lack even a basic national emergency response team to protect their power grids and hospitals.
+
+The Republic of Estonia therefore proposes a two-part plan for this committee: first, a voluntary UN Threat-Sharing Portal under UNODA so national cyber teams can share early warnings in real time; and second, a Cyber Capacity-Building Trust Fund to train technical defenders in Least Developed Countries.
+
+We invite all delegations who believe civilian infrastructure must remain off-limits to join us during the first unmoderated caucus.
+
+Honorable Chair, the delegation of Estonia yields its remaining time to the Chair.”`,
+  },
+  {
+    id: 'committee-note',
+    title: 'Committee Note — Delegate & Dais (Sample)',
+    tag: 'Sample · Note Passing',
+    whenUsed:
+      'Passed silently through Pages during formal speeches to coordinate with allies, ask to be added to the GSL, or notify the Chair if you arrived after Roll Call.',
+    checklist: [
+      'Always write TO and FROM clearly at the top',
+      'Keep notes brief and strictly about committee work (Chairs may read notes)',
+      'Never pass notes once Voting Procedure begins',
+    ],
+    content: `SAMPLE NOTE 1 — TO ANOTHER DELEGATE
+TO: Delegation of Japan
+FROM: Delegation of Estonia
+
+Loved your speech on regional CERT training hubs! Kenya and Estonia are starting a Working Paper with a very similar funding clause. Want to meet near the back left corner during the next Unmoderated Caucus to merge ideas?
+
+— Estonia
+
+----------------------------------------
+
+SAMPLE NOTE 2 — TO THE DAIS (CHAIR)
+TO: The Honorable Dais
+FROM: Delegation of Brazil
+
+Honorable Chair,
+1. The delegation of Brazil kindly requests to be added to the General Speakers’ List.
+2. (If arriving late) The delegation of Brazil has arrived and wishes to be marked "Present".
+
+Thank you,
+Delegation of Brazil`,
+  },
 ];
