@@ -1,9 +1,9 @@
 import { SymbolView } from 'expo-symbols';
 import { Link, Tabs } from 'expo-router';
-import { Pressable, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import Colors from '@/constants/Colors';
-import { FontFamily, TypeScale } from '@/constants/Typography';
+import { FontFamily, Radius, TypeScale } from '@/constants/Typography';
 import { useColorScheme } from '@/components/useColorScheme';
 import { useAppPreferences } from '@/context/AppPreferencesContext';
 
@@ -68,24 +68,27 @@ export default function TabLayout() {
           colorScheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'
         }
         onPress={toggleTheme}
-        style={{
-          minWidth: 44,
-          minHeight: 44,
+        style={({ pressed }) => ({
+          minHeight: 36,
+          paddingHorizontal: 10,
+          marginHorizontal: 4,
+          borderRadius: Radius,
+          borderWidth: 1,
+          borderColor: theme.border,
+          backgroundColor: theme.background,
           alignItems: 'center',
           justifyContent: 'center',
-        }}>
-        {({ pressed }) => (
-          <SymbolView
-            name={
-              colorScheme === 'dark'
-                ? { ios: 'sun.max', android: 'light_mode', web: 'light_mode' }
-                : { ios: 'moon', android: 'dark_mode', web: 'dark_mode' }
-            }
-            size={20}
-            tintColor={theme.accent}
-            style={{ opacity: pressed ? 0.5 : 1 }}
-          />
-        )}
+          opacity: pressed ? 0.65 : 1,
+        })}>
+        <Text
+          style={{
+            fontFamily: FontFamily.mono,
+            fontSize: 12,
+            fontWeight: '700',
+            color: theme.text,
+          }}>
+          {colorScheme === 'dark' ? 'LIGHT' : 'DARK'}
+        </Text>
       </Pressable>
 
       {includeAbout && (
