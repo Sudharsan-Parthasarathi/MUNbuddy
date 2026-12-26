@@ -1,6 +1,6 @@
 import { SymbolView } from 'expo-symbols';
 import { Link, Tabs } from 'expo-router';
-import { Pressable } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import Colors from '@/constants/Colors';
 import { FontFamily, TypeScale } from '@/constants/Typography';
@@ -9,6 +9,32 @@ import { useColorScheme } from '@/components/useColorScheme';
 export default function TabLayout() {
   const colorScheme = useColorScheme();
   const theme = Colors[colorScheme];
+
+  const renderSearchButton = () => (
+    <Link href="/search" asChild>
+      <Pressable
+        accessibilityLabel="Search MUNbuddy"
+        style={{
+          minWidth: 44,
+          minHeight: 44,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}>
+        {({ pressed }) => (
+          <SymbolView
+            name={{
+              ios: 'magnifyingglass',
+              android: 'search',
+              web: 'search',
+            }}
+            size={21}
+            tintColor={theme.accent}
+            style={{ opacity: pressed ? 0.5 : 1 }}
+          />
+        )}
+      </Pressable>
+    </Link>
+  );
 
   return (
     <Tabs
@@ -43,6 +69,11 @@ export default function TabLayout() {
         headerTintColor: theme.text,
         headerShadowVisible: false,
         headerShown: true,
+        headerRight: () => (
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginRight: 8 }}>
+            {renderSearchButton()}
+          </View>
+        ),
       }}>
       {/* 1. HOME (first screen when the app opens) */}
       <Tabs.Screen
@@ -62,20 +93,23 @@ export default function TabLayout() {
             />
           ),
           headerRight: () => (
-            <Link href="/modal" asChild>
-              <Pressable
-                accessibilityLabel="About MUNbuddy"
-                style={{ marginRight: 16, minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
-                {({ pressed }) => (
-                  <SymbolView
-                    name={{ ios: 'info.circle', android: 'info', web: 'info' }}
-                    size={22}
-                    tintColor={theme.accent}
-                    style={{ opacity: pressed ? 0.5 : 1 }}
-                  />
-                )}
-              </Pressable>
-            </Link>
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginRight: 8 }}>
+              {renderSearchButton()}
+              <Link href="/modal" asChild>
+                <Pressable
+                  accessibilityLabel="About MUNbuddy"
+                  style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
+                  {({ pressed }) => (
+                    <SymbolView
+                      name={{ ios: 'info.circle', android: 'info', web: 'info' }}
+                      size={22}
+                      tintColor={theme.accent}
+                      style={{ opacity: pressed ? 0.5 : 1 }}
+                    />
+                  )}
+                </Pressable>
+              </Link>
+            </View>
           ),
         }}
       />

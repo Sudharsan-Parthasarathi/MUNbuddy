@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import Colors from '@/constants/Colors';
 import { FontFamily, Radius, TypeScale } from '@/constants/Typography';
@@ -182,13 +182,29 @@ export default function FlowStepDetailScreen() {
   const scheme = useColorScheme();
   const theme = Colors[scheme];
   const [copied, setCopied] = useState(false);
+  const [selectedQuizOption, setSelectedQuizOption] = useState<number | null>(
+    null
+  );
+
+  useEffect(() => {
+    setCopied(false);
+    setSelectedQuizOption(null);
+  }, [stepId]);
 
   const stepIndex = FLOW_OF_DEBATE.findIndex((s) => s.id === stepId);
   const step = stepIndex >= 0 ? FLOW_OF_DEBATE[stepIndex] : null;
+  const nextStep =
+    stepIndex >= 0 && stepIndex < FLOW_OF_DEBATE.length - 1
+      ? FLOW_OF_DEBATE[stepIndex + 1]
+      : null;
 
   if (!step) {
     return (
-      <View style={[styles.screen, { backgroundColor: theme.background, padding: 24 }]}>
+      <View
+        style={[
+          styles.screen,
+          { backgroundColor: theme.background, padding: 24 },
+        ]}>
         <StateNotice
           kind="error"
           title="Step not found"
@@ -208,6 +224,9 @@ export default function FlowStepDetailScreen() {
     }
   };
 
+  const quizAnswered = selectedQuizOption !== null;
+  const quizCorrect = selectedQuizOption === step.quickCheck.correctIndex;
+
   return (
     <ScrollView
       style={[styles.screen, { backgroundColor: theme.background }]}
@@ -215,18 +234,91 @@ export default function FlowStepDetailScreen() {
       showsVerticalScrollIndicator={false}>
       <Stack.Screen options={{ title: `Step ${step.step}: ${step.title}` }} />
       <ResponsiveContainer maxWidth={820}>
+        {/* "You are here" Mini Flowchart Bar */}
+        <View
+          style={[
+            styles.miniFlowWrap,
+            { backgroundColor: theme.surface, borderColor: theme.border },
+          ]}>
+          <Text style={[styles.miniFlowLabel, { color: theme.textSecondary }]}>
+            YOU ARE HERE · STEP {step.step} OF {FLOW_OF_DEBATE.length}
+          </Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.miniFlowRow}>
+            {FLOW_OF_DEBATE.map((s, idx) => {
+              const isCurrent = s.id === step.id;
+              const isPast = idx < stepIndex;
+              return (
+                <React.Fragment key={s.id}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Go to step ${s.step}: ${s.title}`}
+                    onPress={() =>
+                      router.replace({
+                        pathname: '/flow/[stepId]',
+                        params: { stepId: s.id },
+                      })
+                    }
+                    style={[
+                      styles.miniNode,
+                      {
+                        backgroundColor: isCurrent
+                          ? theme.accent
+                          : isPast
+                            ? theme.forGreenBg
+                            : theme.background,
+                        borderColor: isCurrent
+                          ? theme.accent
+                          : isPast
+                            ? theme.forGreen
+                            : theme.border,
+                      },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.miniNodeText,
+                        {
+                          color: isCurrent
+                            ? '#FFFFFF'
+                            : isPast
+                              ? theme.forGreen
+                              : theme.textSecondary,
+                        },
+                      ]}>
+                      {String(s.step).padStart(2, '0')}
+                    </Text>
+                  </Pressable>
+                  {idx < FLOW_OF_DEBATE.length - 1 && (
+                    <View
+                      style={[
+                        styles.miniLine,
+                        {
+                          backgroundColor: isPast
+                            ? theme.forGreen
+                            : theme.border,
+                        },
+                      ]}
+                    />
+                  )}
+                </React.Fragment>
+              );
+            })}
+          </ScrollView>
+        </View>
+
         {/* Header */}
         <View style={[styles.header, { borderBottomColor: theme.border }]}>
-          <Text style={[styles.eyebrow, { color: theme.accent }]}>
-            STEP {String(step.step).padStart(2, '0')} OF {FLOW_OF_DEBATE.length}
+          <Text style={[styles.title, { color: theme.text }]}>
+            {step.title}
           </Text>
-          <Text style={[styles.title, { color: theme.text }]}>{step.title}</Text>
           <Text style={[styles.lead, { color: theme.textSecondary }]}>
             {step.shortSummary}
           </Text>
         </View>
 
-        {/* Main Detail Table */}
+        {/* Main Detail Sheet */}
         <View
           style={[
             styles.sheet,
@@ -243,7 +335,11 @@ export default function FlowStepDetailScreen() {
           </View>
 
           {/* When it happens */}
-          <View style={[styles.block, { borderTopWidth: 1, borderTopColor: theme.border }]}>
+          <View
+            style={[
+              styles.block,
+              { borderTopWidth: 1, borderTopColor: theme.border },
+            ]}>
             <Text style={[styles.label, { color: theme.textSecondary }]}>
               WHEN IT HAPPENS
             </Text>
@@ -252,32 +348,142 @@ export default function FlowStepDetailScreen() {
             </Text>
           </View>
 
-          {/* Who does what */}
-          <View style={[styles.block, { borderTopWidth: 1, borderTopColor: theme.border }]}>
+          {/* Who does what — with Chair & Delegate Avatars */}
+          <View
+            style={[
+              styles.block,
+              { borderTopWidth: 1, borderTopColor: theme.border },
+            ]}>
             <Text style={[styles.label, { color: theme.textSecondary }]}>
               WHO DOES WHAT
             </Text>
-            <View style={styles.roleRow}>
-              <Text style={[styles.roleTitle, { color: theme.text }]}>Chair:</Text>
-              <Text style={[styles.body, { color: theme.text }]}>
-                {step.whoDoesWhat.chair}
-              </Text>
+            <View style={styles.avatarRow}>
+              <View
+                style={[
+                  styles.avatarBadge,
+                  {
+                    backgroundColor: theme.accentSubtle,
+                    borderColor: theme.accent,
+                  },
+                ]}>
+                <Text style={[styles.avatarText, { color: theme.accent }]}>
+                  CH
+                </Text>
+              </View>
+              <View style={styles.avatarCopy}>
+                <Text style={[styles.roleTitle, { color: theme.text }]}>
+                  Chair
+                </Text>
+                <Text style={[styles.body, { color: theme.text }]}>
+                  {step.whoDoesWhat.chair}
+                </Text>
+              </View>
             </View>
-            <View style={styles.roleRow}>
-              <Text style={[styles.roleTitle, { color: theme.text }]}>
-                Delegates:
-              </Text>
-              <Text style={[styles.body, { color: theme.text }]}>
-                {step.whoDoesWhat.delegates}
-              </Text>
+
+            <View style={styles.avatarRow}>
+              <View
+                style={[
+                  styles.avatarBadge,
+                  {
+                    backgroundColor: theme.forGreenBg,
+                    borderColor: theme.forGreen,
+                  },
+                ]}>
+                <Text style={[styles.avatarText, { color: theme.forGreen }]}>
+                  DL
+                </Text>
+              </View>
+              <View style={styles.avatarCopy}>
+                <Text style={[styles.roleTitle, { color: theme.text }]}>
+                  Delegates
+                </Text>
+                <Text style={[styles.body, { color: theme.text }]}>
+                  {step.whoDoesWhat.delegates}
+                </Text>
+              </View>
             </View>
           </View>
 
+          {/* Sample Live Dialogue (Chat Bubbles) */}
+          <View
+            style={[
+              styles.block,
+              { borderTopWidth: 1, borderTopColor: theme.border },
+            ]}>
+            <Text style={[styles.label, { color: theme.textSecondary }]}>
+              IN THE COMMITTEE ROOM (SAMPLE DIALOGUE)
+            </Text>
+            <View style={styles.dialogueWrap}>
+              {step.dialogue.map((line, idx) => {
+                const isChair = line.role === 'Chair';
+                return (
+                  <View
+                    key={idx}
+                    style={[
+                      styles.bubbleRow,
+                      !isChair && styles.bubbleRowDelegate,
+                    ]}>
+                    <View
+                      style={[
+                        styles.bubbleAvatar,
+                        {
+                          backgroundColor: isChair
+                            ? theme.accentSubtle
+                            : theme.background,
+                          borderColor: isChair ? theme.accent : theme.border,
+                        },
+                      ]}>
+                      <Text
+                        style={[
+                          styles.bubbleAvatarText,
+                          { color: isChair ? theme.accent : theme.text },
+                        ]}>
+                        {line.badge}
+                      </Text>
+                    </View>
+                    <View
+                      style={[
+                        styles.bubble,
+                        {
+                          backgroundColor: isChair
+                            ? theme.accentSubtle
+                            : theme.background,
+                          borderColor: isChair ? theme.accent : theme.border,
+                        },
+                      ]}>
+                      <Text
+                        style={[
+                          styles.bubbleSpeaker,
+                          {
+                            color: isChair
+                              ? theme.accent
+                              : theme.textSecondary,
+                          },
+                        ]}>
+                        {line.speaker}
+                      </Text>
+                      <Text style={[styles.body, { color: theme.text }]}>
+                        {line.text}
+                      </Text>
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+            {STEP_INLINE_LINKS[step.id]?.example && (
+              <DeepLinkList links={STEP_INLINE_LINKS[step.id].example!} />
+            )}
+          </View>
+
           {/* Exact words to say */}
-          <View style={[styles.block, { borderTopWidth: 1, borderTopColor: theme.border }]}>
+          <View
+            style={[
+              styles.block,
+              { borderTopWidth: 1, borderTopColor: theme.border },
+            ]}>
             <View style={styles.blockHeaderRow}>
               <Text style={[styles.label, { color: theme.accent }]}>
-                EXACT WORDS TO SAY
+                SAY THIS (EXACT WORDS)
               </Text>
               <DiplomaticButton
                 label={copied ? 'Copied' : 'Copy wording'}
@@ -293,7 +499,9 @@ export default function FlowStepDetailScreen() {
                   borderColor: theme.border,
                 },
               ]}>
-              <Text selectable style={[styles.quoteText, { color: theme.text }]}>
+              <Text
+                selectable
+                style={[styles.quoteText, { color: theme.text }]}>
                 {step.exactWords}
               </Text>
             </View>
@@ -302,21 +510,12 @@ export default function FlowStepDetailScreen() {
             )}
           </View>
 
-          {/* Example */}
-          <View style={[styles.block, { borderTopWidth: 1, borderTopColor: theme.border }]}>
-            <Text style={[styles.label, { color: theme.textSecondary }]}>
-              EXAMPLE
-            </Text>
-            <Text style={[styles.body, { color: theme.text }]}>
-              {step.example}
-            </Text>
-            {STEP_INLINE_LINKS[step.id]?.example && (
-              <DeepLinkList links={STEP_INLINE_LINKS[step.id].example!} />
-            )}
-          </View>
-
           {/* Points & Yields */}
-          <View style={[styles.block, { borderTopWidth: 1, borderTopColor: theme.border }]}>
+          <View
+            style={[
+              styles.block,
+              { borderTopWidth: 1, borderTopColor: theme.border },
+            ]}>
             <Text style={[styles.label, { color: theme.textSecondary }]}>
               POINTS & YIELDS THAT APPLY HERE
             </Text>
@@ -333,27 +532,144 @@ export default function FlowStepDetailScreen() {
             )}
           </View>
 
-          {/* Common Mistakes */}
-          <View style={[styles.block, { borderTopWidth: 1, borderTopColor: theme.border }]}>
-            <Text style={[styles.label, { color: theme.againstRed }]}>
-              COMMON MISTAKES TO AVOID
+          {/* Common Mistakes as Don't / Do instead pairs */}
+          <View
+            style={[
+              styles.block,
+              { borderTopWidth: 1, borderTopColor: theme.border },
+            ]}>
+            <Text style={[styles.label, { color: theme.textSecondary }]}>
+              COMMON MISTAKES — DON’T / DO INSTEAD
             </Text>
-            {step.commonMistakes.map((mistake, idx) => (
-              <View key={idx} style={styles.bulletRow}>
-                <Text style={[styles.bullet, { color: theme.againstRed }]}>
-                  ×
+            <View style={styles.pairsWrap}>
+              {step.mistakePairs.map((pair, idx) => (
+                <View
+                  key={idx}
+                  style={[styles.pairBox, { borderColor: theme.border }]}>
+                  <View
+                    style={[
+                      styles.pairHalf,
+                      { backgroundColor: theme.againstRedBg },
+                    ]}>
+                    <Text
+                      style={[styles.pairTag, { color: theme.againstRed }]}>
+                      DON’T
+                    </Text>
+                    <Text style={[styles.body, { color: theme.text }]}>
+                      {pair.dont}
+                    </Text>
+                  </View>
+                  <View
+                    style={[
+                      styles.pairHalf,
+                      {
+                        backgroundColor: theme.forGreenBg,
+                        borderTopWidth: 1,
+                        borderTopColor: theme.border,
+                      },
+                    ]}>
+                    <Text style={[styles.pairTag, { color: theme.forGreen }]}>
+                      DO INSTEAD
+                    </Text>
+                    <Text style={[styles.body, { color: theme.text }]}>
+                      {pair.doInstead}
+                    </Text>
+                  </View>
+                </View>
+              ))}
+            </View>
+          </View>
+
+          {/* 1-Question Quick Check Quiz */}
+          <View
+            style={[
+              styles.block,
+              { borderTopWidth: 1, borderTopColor: theme.border },
+            ]}>
+            <Text style={[styles.label, { color: theme.accent }]}>
+              QUICK CHECK (1 QUESTION)
+            </Text>
+            <Text style={[styles.quizQuestion, { color: theme.text }]}>
+              {step.quickCheck.question}
+            </Text>
+            <View style={styles.quizOptions}>
+              {step.quickCheck.options.map((opt, idx) => {
+                const isSelected = selectedQuizOption === idx;
+                const isRightOption = idx === step.quickCheck.correctIndex;
+                let borderColor = theme.border;
+                let backgroundColor = theme.background;
+                if (quizAnswered) {
+                  if (isRightOption) {
+                    borderColor = theme.forGreen;
+                    backgroundColor = theme.forGreenBg;
+                  } else if (isSelected) {
+                    borderColor = theme.againstRed;
+                    backgroundColor = theme.againstRedBg;
+                  }
+                }
+                return (
+                  <Pressable
+                    key={opt}
+                    accessibilityRole="button"
+                    onPress={() => setSelectedQuizOption(idx)}
+                    style={[
+                      styles.quizOptionBtn,
+                      { borderColor, backgroundColor },
+                    ]}>
+                    <Text style={[styles.body, { color: theme.text }]}>
+                      {opt}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            {quizAnswered && (
+              <View
+                style={[
+                  styles.quizFeedback,
+                  {
+                    backgroundColor: quizCorrect
+                      ? theme.forGreenBg
+                      : theme.againstRedBg,
+                    borderColor: quizCorrect
+                      ? theme.forGreen
+                      : theme.againstRed,
+                  },
+                ]}>
+                <Text
+                  style={[
+                    styles.pairTag,
+                    {
+                      color: quizCorrect ? theme.forGreen : theme.againstRed,
+                    },
+                  ]}>
+                  {quizCorrect ? 'CORRECT' : 'NOT QUITE'}
                 </Text>
-                <Text style={[styles.bulletText, { color: theme.text }]}>
-                  {mistake}
+                <Text style={[styles.body, { color: theme.text }]}>
+                  {step.quickCheck.explanation}
                 </Text>
               </View>
-            ))}
+            )}
           </View>
         </View>
 
+        {/* Bottom Navigation: Next Step + Back to Flowchart */}
         <View style={styles.footerActions}>
+          {nextStep ? (
+            <DiplomaticButton
+              variant="primary"
+              label={`Next step: ${nextStep.title} →`}
+              onPress={() =>
+                router.replace({
+                  pathname: '/flow/[stepId]',
+                  params: { stepId: nextStep.id },
+                })
+              }
+            />
+          ) : null}
           <DiplomaticButton
-            variant="primary"
+            variant={nextStep ? 'secondary' : 'primary'}
             label="← Back to Flowchart"
             onPress={() => router.back()}
           />
@@ -366,20 +682,47 @@ export default function FlowStepDetailScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   scrollContent: {
-    paddingVertical: 24,
+    paddingVertical: 20,
     paddingBottom: 48,
+  },
+  miniFlowWrap: {
+    borderWidth: 1,
+    borderRadius: Radius,
+    padding: 12,
+    marginBottom: 18,
+    gap: 8,
+  },
+  miniFlowLabel: {
+    fontFamily: FontFamily.mono,
+    fontSize: TypeScale.caption,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+  },
+  miniFlowRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  miniNode: {
+    width: 34,
+    height: 34,
+    borderRadius: Radius,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  miniNodeText: {
+    fontFamily: FontFamily.mono,
+    fontSize: TypeScale.caption,
+    fontWeight: '700',
+  },
+  miniLine: {
+    width: 14,
+    height: 2,
   },
   header: {
     paddingBottom: 16,
     marginBottom: 20,
     borderBottomWidth: 1,
-  },
-  eyebrow: {
-    fontFamily: FontFamily.mono,
-    fontSize: TypeScale.caption,
-    fontWeight: '700',
-    letterSpacing: 0.7,
-    marginBottom: 6,
   },
   title: {
     fontFamily: FontFamily.heading,
@@ -399,7 +742,7 @@ const styles = StyleSheet.create({
   },
   block: {
     padding: 16,
-    gap: 8,
+    gap: 10,
   },
   blockHeaderRow: {
     flexDirection: 'row',
@@ -418,13 +761,69 @@ const styles = StyleSheet.create({
     fontSize: TypeScale.body,
     lineHeight: 23,
   },
-  roleRow: {
+  avatarRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
+  avatarBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: Radius,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2,
+  },
+  avatarText: {
+    fontFamily: FontFamily.mono,
+    fontSize: TypeScale.caption,
+    fontWeight: '700',
+  },
+  avatarCopy: {
+    flex: 1,
     gap: 2,
-    marginTop: 4,
   },
   roleTitle: {
-    fontFamily: FontFamily.body,
-    fontSize: TypeScale.body,
+    fontFamily: FontFamily.heading,
+    fontSize: TypeScale.subhead,
+    fontWeight: '600',
+  },
+  dialogueWrap: {
+    gap: 10,
+  },
+  bubbleRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  bubbleRowDelegate: {
+    paddingLeft: 18,
+  },
+  bubbleAvatar: {
+    width: 32,
+    height: 32,
+    borderRadius: Radius,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2,
+  },
+  bubbleAvatarText: {
+    fontFamily: FontFamily.mono,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  bubble: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: Radius,
+    padding: 12,
+    gap: 4,
+  },
+  bubbleSpeaker: {
+    fontFamily: FontFamily.mono,
+    fontSize: TypeScale.caption,
     fontWeight: '700',
   },
   quoteBox: {
@@ -452,7 +851,48 @@ const styles = StyleSheet.create({
     fontSize: TypeScale.body,
     lineHeight: 23,
   },
+  pairsWrap: {
+    gap: 10,
+  },
+  pairBox: {
+    borderWidth: 1,
+    borderRadius: Radius,
+    overflow: 'hidden',
+  },
+  pairHalf: {
+    padding: 12,
+    gap: 4,
+  },
+  pairTag: {
+    fontFamily: FontFamily.mono,
+    fontSize: TypeScale.caption,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+  },
+  quizQuestion: {
+    fontFamily: FontFamily.heading,
+    fontSize: TypeScale.subhead,
+    fontWeight: '600',
+    lineHeight: 25,
+  },
+  quizOptions: {
+    gap: 8,
+  },
+  quizOptionBtn: {
+    minHeight: 44,
+    borderWidth: 1,
+    borderRadius: Radius,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    justifyContent: 'center',
+  },
+  quizFeedback: {
+    borderWidth: 1,
+    borderRadius: Radius,
+    padding: 12,
+    gap: 4,
+  },
   footerActions: {
-    width: '100%',
+    gap: 10,
   },
 });

@@ -27,6 +27,7 @@ import { TimerRing } from '@/components/TimerRing';
 import { StateNotice } from '@/components/StateNotice';
 import { DeepLinkList, ReturnBanner } from '@/components/DeepLink';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { triggerTimerAlert } from '@/utils/timerAlerts';
 
 if (
   Platform.OS === 'android' &&
@@ -74,6 +75,7 @@ export default function LiveCommitteeDashboardScreen() {
   const [initialSeconds, setInitialSeconds] = useState(90);
   const [remaining, setRemaining] = useState(90);
   const [running, setRunning] = useState(false);
+  const [alertsMuted, setAlertsMuted] = useState(false);
 
   // Speakers' List & Raise Placard state
   const [speakers, setSpeakers] = useState<Delegation[]>(
@@ -82,6 +84,7 @@ export default function LiveCommitteeDashboardScreen() {
   const [selectedToRaise, setSelectedToRaise] = useState<Delegation>(
     SAMPLE_DELEGATIONS[4]
   );
+  const [customCountry, setCustomCountry] = useState('');
   const [recentlyRaisedCode, setRecentlyRaisedCode] = useState<string | null>(
     null
   );
@@ -136,15 +139,19 @@ export default function LiveCommitteeDashboardScreen() {
     }
     const id = setInterval(() => {
       setRemaining((prev) => {
+        if (prev === 16 && initialSeconds > 15) {
+          triggerTimerAlert('warning', alertsMuted);
+        }
         if (prev <= 1) {
           setRunning(false);
+          triggerTimerAlert('elapsed', alertsMuted);
           return 0;
         }
         return prev - 1;
       });
     }, 1000);
     return () => clearInterval(id);
-  }, [running, remaining]);
+  }, [running, remaining, initialSeconds, alertsMuted]);
 
   // Animate voting bars smoothly whenever tally changes
   const substantiveTotal = votesFor + votesAgainst;
@@ -207,6 +214,32 @@ export default function LiveCommitteeDashboardScreen() {
         !speakers.some((s) => s.code === d.code)
     );
     if (nextCandidate) setSelectedToRaise(nextCandidate);
+  };
+
+  const handleRaiseCustomCountry = () => {
+    const trimmed = customCountry.trim();
+    if (!trimmed) return;
+    const words = trimmed.split(/\s+/);
+    const code = (
+      words.length >= 2
+        ? `${words[0][0]}${words[1][0]}`
+        : trimmed.slice(0, 2)
+    ).toUpperCase();
+    const customDel: Delegation = {
+      code,
+      name: trimmed,
+      stripes: ['#1F5FBF', '#FFFFFF', '#101828'],
+    };
+    animateListChange();
+    setSpeakers((prev) => {
+      if (prev.some((d) => d.name.toLowerCase() === trimmed.toLowerCase())) {
+        return prev;
+      }
+      return [...prev, customDel];
+    });
+    setRecentlyRaisedCode(code);
+    setCustomCountry('');
+    setTimeout(() => setRecentlyRaisedCode(null), 900);
   };
 
   const handleNextSpeaker = () => {
@@ -382,9 +415,35 @@ export default function LiveCommitteeDashboardScreen() {
                   borderWidth: highlightedPanel === 'timer' ? 2 : 1,
                 },
               ]}>
-              <Text style={[styles.sectionTag, { color: theme.textSecondary }]}>
-                01 / FLOOR & COUNTDOWN
-              </Text>
+              <View style={styles.panelHeaderRow}>
+                <Text style={[styles.sectionTag, { color: theme.textSecondary }]}>
+                  01 / FLOOR & COUNTDOWN
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setAlertsMuted((m) => !m)}
+                  style={[
+                    styles.mutePill,
+                    {
+                      borderColor: alertsMuted ? theme.border : theme.accent,
+                      backgroundColor: alertsMuted
+                        ? theme.background
+                        : theme.accentSubtle,
+                    },
+                  ]}>
+                  <Text
+                    style={[
+                      styles.mutePillText,
+                      {
+                        color: alertsMuted
+                          ? theme.textSecondary
+                          : theme.accent,
+                      },
+                    ]}>
+                    {alertsMuted ? 'ALERTS MUTED' : 'ALERTS ON (15s/0s)'}
+                  </Text>
+                </Pressable>
+              </View>
 
               {currentSpeaker ? (
                 <CountryPlacard
@@ -521,7 +580,34 @@ export default function LiveCommitteeDashboardScreen() {
                 ]}>
                 <Text
                   style={[styles.fieldLabel, { color: theme.textSecondary }]}>
-                  SELECT DELEGATION TO RECOGNIZE
+                  ADD ANY COUNTRY TO SPEAKERS’ LIST
+                </Text>
+                <View style={styles.customCountryRow}>
+                  <TextInput
+                    value={customCountry}
+                    onChangeText={setCustomCountry}
+                    onSubmitEditing={handleRaiseCustomCountry}
+                    placeholder="Type country (e.g. Canada, South Africa)..."
+                    placeholderTextColor={theme.textSecondary}
+                    style={[
+                      styles.customCountryInput,
+                      {
+                        backgroundColor: theme.surface,
+                        borderColor: theme.border,
+                        color: theme.text,
+                      },
+                    ]}
+                  />
+                  <DiplomaticButton
+                    label="Add"
+                    onPress={handleRaiseCustomCountry}
+                    disabled={!customCountry.trim()}
+                  />
+                </View>
+
+                <Text
+                  style={[styles.fieldLabel, { color: theme.textSecondary }]}>
+                  OR QUICK-PICK A DELEGATION
                 </Text>
                 <ScrollView
                   horizontal
@@ -1394,5 +1480,31 @@ const styles = StyleSheet.create({
   resultStampMeta: {
     fontFamily: FontFamily.body,
     fontSize: TypeScale.caption,
+  },
+  mutePill: {
+    minHeight: 36,
+    paddingHorizontal: 10,
+    borderWidth: 1,
+    borderRadius: Radius,
+    justifyContent: 'center',
+  },
+  mutePillText: {
+    fontFamily: FontFamily.mono,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  customCountryRow: {
+    flexDirection: 'row',
+    gap: 8,
+    alignItems: 'center',
+  },
+  customCountryInput: {
+    flex: 1,
+    minHeight: 44,
+    borderWidth: 1,
+    borderRadius: Radius,
+    paddingHorizontal: 12,
+    fontFamily: FontFamily.body,
+    fontSize: TypeScale.body,
   },
 });

@@ -77,6 +77,13 @@ function RootLayoutNav() {
           }}
         />
         <Stack.Screen
+          name="search"
+          options={{
+            title: 'Search MUNbuddy',
+            headerBackTitle: 'Back',
+          }}
+        />
+        <Stack.Screen
           name="modal"
           options={{ presentation: 'modal', title: 'About MUNbuddy' }}
         />

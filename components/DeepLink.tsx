@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { router, type Href } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -59,24 +59,42 @@ interface ReturnBannerProps {
 export function ReturnBanner({ from }: ReturnBannerProps) {
   const scheme = useColorScheme();
   const theme = Colors[scheme];
+  const [dismissed, setDismissed] = useState(false);
 
-  if (!from) return null;
+  useEffect(() => {
+    setDismissed(false);
+  }, [from]);
+
+  if (!from || dismissed) return null;
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={() => router.back()}
+    <View
       style={[
-        styles.returnBar,
+        styles.returnWrap,
         {
           backgroundColor: theme.accentSubtle,
           borderColor: theme.accent,
         },
       ]}>
-      <Text style={[styles.returnText, { color: theme.accent }]}>
-        ← Back to {from}
-      </Text>
-    </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => {
+          setDismissed(true);
+          router.back();
+        }}
+        style={styles.returnMainBtn}>
+        <Text style={[styles.returnText, { color: theme.accent }]}>
+          ← Back to {from}
+        </Text>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Dismiss back banner"
+        onPress={() => setDismissed(true)}
+        style={[styles.dismissBtn, { borderLeftColor: theme.accent }]}>
+        <Text style={[styles.dismissText, { color: theme.accent }]}>×</Text>
+      </Pressable>
+    </View>
   );
 }
 
@@ -109,18 +127,35 @@ const styles = StyleSheet.create({
     fontSize: TypeScale.body,
     fontWeight: '600',
   },
-  returnBar: {
-    minHeight: 44,
+  returnWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
     borderWidth: 1,
     borderRadius: Radius,
-    paddingHorizontal: 14,
-    justifyContent: 'center',
     alignSelf: 'flex-start',
     marginBottom: 16,
+    overflow: 'hidden',
+  },
+  returnMainBtn: {
+    minHeight: 44,
+    paddingHorizontal: 14,
+    justifyContent: 'center',
   },
   returnText: {
     fontFamily: FontFamily.body,
     fontSize: TypeScale.body,
     fontWeight: '600',
+  },
+  dismissBtn: {
+    minWidth: 44,
+    minHeight: 44,
+    borderLeftWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dismissText: {
+    fontFamily: FontFamily.mono,
+    fontSize: TypeScale.subhead,
+    fontWeight: '700',
   },
 });
