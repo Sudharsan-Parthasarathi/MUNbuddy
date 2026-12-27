@@ -1,5 +1,5 @@
 import { SymbolView } from 'expo-symbols';
-import { Link, Tabs } from 'expo-router';
+import { Link, router, Tabs } from 'expo-router';
 import { Pressable, Text, View } from 'react-native';
 
 import Colors from '@/constants/Colors';
@@ -199,9 +199,12 @@ export default function TabLayout() {
       {/* 3. MOTIONS */}
       <Tabs.Screen
         name="motions"
-        listeners={({ navigation }) => ({
-          tabPress: () => navigation.setParams({ from: undefined }),
-        })}
+        listeners={{
+          tabPress: (e) => {
+            e.preventDefault();
+            router.navigate('/motions');
+          },
+        }}
         options={{
           title: 'Motions',
           headerTitle: 'Points & Motions',
@@ -222,9 +225,12 @@ export default function TabLayout() {
       {/* 4. DOCS */}
       <Tabs.Screen
         name="docs"
-        listeners={({ navigation }) => ({
-          tabPress: () => navigation.setParams({ from: undefined }),
-        })}
+        listeners={{
+          tabPress: (e) => {
+            e.preventDefault();
+            router.navigate('/docs');
+          },
+        }}
         options={{
           title: 'Docs',
           headerTitle: 'Samples & Clauses',
@@ -245,9 +251,12 @@ export default function TabLayout() {
       {/* 5. TIMER */}
       <Tabs.Screen
         name="timer"
-        listeners={({ navigation }) => ({
-          tabPress: () => navigation.setParams({ from: undefined }),
-        })}
+        listeners={{
+          tabPress: (e) => {
+            e.preventDefault();
+            router.navigate('/timer');
+          },
+        }}
         options={{
           title: 'Timer',
           headerTitle: 'Chair & Timer',
@@ -268,9 +277,12 @@ export default function TabLayout() {
       {/* 6. RULES (last item on the right) */}
       <Tabs.Screen
         name="rules"
-        listeners={({ navigation }) => ({
-          tabPress: () => navigation.setParams({ from: undefined }),
-        })}
+        listeners={{
+          tabPress: (e) => {
+            e.preventDefault();
+            router.navigate('/rules');
+          },
+        }}
         options={{
           title: 'Rules',
           headerTitle: 'Rules of Procedure',
