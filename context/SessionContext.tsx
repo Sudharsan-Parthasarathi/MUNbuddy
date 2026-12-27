@@ -14,6 +14,7 @@ import { triggerTimerAlert } from '@/utils/timerAlerts';
 
 export type SessionMode = 'gsl' | 'mod' | 'unmod' | 'for-against' | 'custom';
 export type AttendanceStatus = 'absent' | 'present' | 'present_voting';
+export type VoteChoice = 'for' | 'against' | 'abstain';
 export type YieldStatus =
   | null
   | { type: 'chair' }
@@ -60,7 +61,8 @@ export interface PersistedSession {
   speakers: string[];
   // Roll call attendance across 195 UN countries
   attendance: Record<string, AttendanceStatus>;
-  // Substantive vote tally
+  // Per-country substantive votes (present delegations only)
+  countryVotes: Record<string, VoteChoice>;
   votesFor: number;
   votesAgainst: number;
   votesAbstain: number;
@@ -105,6 +107,7 @@ const DEFAULT_SESSION: PersistedSession = {
     GB: 'present_voting',
     CN: 'present_voting',
   },
+  countryVotes: {},
   votesFor: 0,
   votesAgainst: 0,
   votesAbstain: 0,
@@ -134,7 +137,7 @@ interface SessionContextValue {
   removeSpeaker: (index: number) => void;
   setCountryAttendance: (code: string, status: AttendanceStatus) => void;
   clearAttendance: () => void;
-  adjustVote: (kind: 'for' | 'against' | 'abstain', delta: number) => void;
+  setCountryVote: (code: string, choice: VoteChoice | null) => void;
   recordVoteOutcome: () => void;
   clearVotes: () => void;
 }
@@ -593,6 +596,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
   const addSpeaker = useCallback((countryCode: string) => {
     setSession((prev) => {
+      const att = prev.attendance[countryCode] ?? 'absent';
+      if (att === 'absent') return prev;
       if (prev.speakers.includes(countryCode)) return prev;
       return { ...prev, speakers: [...prev.speakers, countryCode] };
     });
@@ -617,36 +622,81 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
+  const tallyVotes = (votes: Record<string, VoteChoice>) => {
+    let f = 0;
+    let a = 0;
+    let ab = 0;
+    for (const v of Object.values(votes)) {
+      if (v === 'for') f++;
+      else if (v === 'against') a++;
+      else if (v === 'abstain') ab++;
+    }
+    return { votesFor: f, votesAgainst: a, votesAbstain: ab };
+  };
+
   const setCountryAttendance = useCallback(
     (code: string, status: AttendanceStatus) => {
-      setSession((prev) => ({
-        ...prev,
-        attendance: { ...prev.attendance, [code]: status },
-      }));
+      setSession((prev) => {
+        const nextAttendance = { ...prev.attendance, [code]: status };
+        let nextSpeakers = prev.speakers;
+        const nextCountryVotes = { ...(prev.countryVotes ?? {}) };
+
+        if (status === 'absent') {
+          nextSpeakers = prev.speakers.filter((c) => c !== code);
+          delete nextCountryVotes[code];
+        } else if (
+          status === 'present_voting' &&
+          nextCountryVotes[code] === 'abstain'
+        ) {
+          delete nextCountryVotes[code];
+        }
+
+        return {
+          ...prev,
+          attendance: nextAttendance,
+          speakers: nextSpeakers,
+          countryVotes: nextCountryVotes,
+          ...tallyVotes(nextCountryVotes),
+          voteResult: null,
+        };
+      });
     },
     []
   );
 
   const clearAttendance = useCallback(() => {
-    setSession((prev) => ({ ...prev, attendance: {} }));
+    setSession((prev) => ({
+      ...prev,
+      attendance: {},
+      speakers: [],
+      countryVotes: {},
+      votesFor: 0,
+      votesAgainst: 0,
+      votesAbstain: 0,
+      voteResult: null,
+    }));
   }, []);
 
-  const adjustVote = useCallback(
-    (kind: 'for' | 'against' | 'abstain', delta: number) => {
-      setSession((prev) => ({
-        ...prev,
-        votesFor:
-          kind === 'for' ? Math.max(0, prev.votesFor + delta) : prev.votesFor,
-        votesAgainst:
-          kind === 'against'
-            ? Math.max(0, prev.votesAgainst + delta)
-            : prev.votesAgainst,
-        votesAbstain:
-          kind === 'abstain'
-            ? Math.max(0, prev.votesAbstain + delta)
-            : prev.votesAbstain,
-        voteResult: null,
-      }));
+  const setCountryVote = useCallback(
+    (code: string, choice: VoteChoice | null) => {
+      setSession((prev) => {
+        const att = prev.attendance[code] ?? 'absent';
+        if (att === 'absent') return prev;
+        if (att === 'present_voting' && choice === 'abstain') return prev;
+
+        const nextVotes = { ...(prev.countryVotes ?? {}) };
+        if (choice === null || nextVotes[code] === choice) {
+          delete nextVotes[code];
+        } else {
+          nextVotes[code] = choice;
+        }
+        return {
+          ...prev,
+          countryVotes: nextVotes,
+          ...tallyVotes(nextVotes),
+          voteResult: null,
+        };
+      });
     },
     []
   );
@@ -664,6 +714,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const clearVotes = useCallback(() => {
     setSession((prev) => ({
       ...prev,
+      countryVotes: {},
       votesFor: 0,
       votesAgainst: 0,
       votesAbstain: 0,
@@ -695,7 +746,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       removeSpeaker,
       setCountryAttendance,
       clearAttendance,
-      adjustVote,
+      setCountryVote,
       recordVoteOutcome,
       clearVotes,
     }),
@@ -722,7 +773,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       removeSpeaker,
       setCountryAttendance,
       clearAttendance,
-      adjustVote,
+      setCountryVote,
       recordVoteOutcome,
       clearVotes,
     ]

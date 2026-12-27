@@ -87,7 +87,7 @@ export default function LiveSessionScreen() {
     removeSpeaker,
     setCountryAttendance,
     clearAttendance,
-    adjustVote,
+    setCountryVote,
     recordVoteOutcome,
     clearVotes,
   } = useSession();
@@ -173,29 +173,43 @@ export default function LiveSessionScreen() {
     };
   }, [session.attendance]);
 
+  const presentCountries = useMemo(
+    () =>
+      UN_COUNTRIES.filter((c) => {
+        const st = session.attendance[c.code] ?? 'absent';
+        return st === 'present' || st === 'present_voting';
+      }),
+    [session.attendance]
+  );
+
   const speakerSearchMatches = useMemo(() => {
     const q = speakerQuery.trim().toLowerCase();
     if (!q) return [];
-    return UN_COUNTRIES.filter(
-      (c) =>
-        c.name.toLowerCase().includes(q) ||
-        c.shortName.toLowerCase().includes(q) ||
-        c.code.toLowerCase() === q
-    ).slice(0, 8);
-  }, [speakerQuery]);
+    return presentCountries
+      .filter(
+        (c) =>
+          !session.speakers.includes(c.code) &&
+          (c.name.toLowerCase().includes(q) ||
+            c.shortName.toLowerCase().includes(q) ||
+            c.code.toLowerCase() === q)
+      )
+      .slice(0, 8);
+  }, [speakerQuery, presentCountries, session.speakers]);
 
   const yieldMatches = useMemo(() => {
     const q = yieldQuery.trim().toLowerCase();
-    return UN_COUNTRIES.filter((c) => {
-      if (c.code === session.speakers[0]) return false;
-      if (!q) return true;
-      return (
-        c.name.toLowerCase().includes(q) ||
-        c.shortName.toLowerCase().includes(q) ||
-        c.code.toLowerCase() === q
-      );
-    }).slice(0, 6);
-  }, [yieldQuery, session.speakers]);
+    return presentCountries
+      .filter((c) => {
+        if (c.code === session.speakers[0]) return false;
+        if (!q) return true;
+        return (
+          c.name.toLowerCase().includes(q) ||
+          c.shortName.toLowerCase().includes(q) ||
+          c.code.toLowerCase() === q
+        );
+      })
+      .slice(0, 6);
+  }, [yieldQuery, presentCountries, session.speakers]);
 
   const filteredRollCountries = useMemo(() => {
     const q = rollQuery.trim().toLowerCase();
@@ -961,7 +975,7 @@ export default function LiveSessionScreen() {
                 <TextInput
                   value={speakerQuery}
                   onChangeText={setSpeakerQuery}
-                  placeholder="Search any of 195 UN countries to add..."
+                  placeholder={`Search ${presentCountries.length} present delegations to add...`}
                   placeholderTextColor={theme.textSecondary}
                   style={[
                     styles.searchInput,
@@ -972,6 +986,20 @@ export default function LiveSessionScreen() {
                     },
                   ]}
                 />
+
+                {speakerQuery.trim().length > 0 &&
+                  speakerSearchMatches.length === 0 && (
+                    <StateNotice
+                      kind="empty"
+                      title="No present delegation matched"
+                      message="Only countries marked Present or Present & Voting in Roll Call can be added to the Speakers’ List."
+                      actionLabel="Open Roll Call"
+                      onAction={() => {
+                        setRollQuery(speakerQuery);
+                        setPanelTab('rollcall');
+                      }}
+                    />
+                  )}
 
                 {speakerSearchMatches.length > 0 && (
                   <View
@@ -1441,25 +1469,162 @@ export default function LiveSessionScreen() {
                   </View>
                 </View>
 
-                <View style={styles.voteSteppersRow}>
-                  <DiplomaticButton
-                    label={`+ For (${session.votesFor})`}
-                    variant="for"
-                    onPress={() => adjustVote('for', 1)}
-                    style={styles.flexOne}
+                {/* Per-Delegation Roll Call Voting (Present Delegations Only) */}
+                <Text
+                  style={[styles.smallLabel, { color: theme.textSecondary }]}>
+                  PRESENT DELEGATIONS ({presentCountries.length}) · CAST VOTES
+                </Text>
+
+                {presentCountries.length === 0 ? (
+                  <StateNotice
+                    kind="empty"
+                    title="No present delegations yet"
+                    message="Mark countries Present or Present & Voting in Roll Call first so they appear in the voting list."
+                    actionLabel="Open Roll Call"
+                    onAction={() => setPanelTab('rollcall')}
                   />
-                  <DiplomaticButton
-                    label={`+ Against (${session.votesAgainst})`}
-                    variant="against"
-                    onPress={() => adjustVote('against', 1)}
-                    style={styles.flexOne}
-                  />
-                  <DiplomaticButton
-                    label={`+ Abstain (${session.votesAbstain})`}
-                    onPress={() => adjustVote('abstain', 1)}
-                    style={styles.flexOne}
-                  />
-                </View>
+                ) : (
+                  <View
+                    style={[styles.listTable, { borderColor: theme.border }]}>
+                    {presentCountries.map((c, idx) => {
+                      const att = session.attendance[c.code];
+                      const isPV = att === 'present_voting';
+                      const vote = session.countryVotes?.[c.code];
+                      return (
+                        <View
+                          key={c.code}
+                          style={[
+                            styles.voteCountryRow,
+                            idx > 0 && {
+                              borderTopWidth: 1,
+                              borderTopColor: theme.border,
+                            },
+                          ]}>
+                          <View style={styles.voteCountryTop}>
+                            <FlagSvg code={c.code} height={20} />
+                            <View style={styles.flexOne}>
+                              <Text
+                                style={[
+                                  styles.speakerName,
+                                  { color: theme.text },
+                                ]}
+                                numberOfLines={1}>
+                                {c.name}
+                              </Text>
+                              <Text
+                                style={[
+                                  styles.observerMini,
+                                  {
+                                    color: isPV
+                                      ? theme.accent
+                                      : theme.textSecondary,
+                                  },
+                                ]}>
+                                {isPV ? 'PRESENT & VOTING' : 'PRESENT'}
+                                {c.isObserver ? ' · OBSERVER STATE' : ''}
+                              </Text>
+                            </View>
+                          </View>
+
+                          <View style={styles.voteChoiceRow}>
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityLabel={`${c.name} vote For`}
+                              onPress={() => setCountryVote(c.code, 'for')}
+                              style={[
+                                styles.voteChoiceBtn,
+                                {
+                                  backgroundColor:
+                                    vote === 'for'
+                                      ? theme.forGreen
+                                      : theme.background,
+                                  borderColor:
+                                    vote === 'for'
+                                      ? theme.forGreen
+                                      : theme.border,
+                                },
+                              ]}>
+                              <Text
+                                style={[
+                                  styles.voteChoiceText,
+                                  {
+                                    color:
+                                      vote === 'for' ? '#FFFFFF' : theme.text,
+                                  },
+                                ]}>
+                                For
+                              </Text>
+                            </Pressable>
+
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityLabel={`${c.name} vote Against`}
+                              onPress={() => setCountryVote(c.code, 'against')}
+                              style={[
+                                styles.voteChoiceBtn,
+                                {
+                                  backgroundColor:
+                                    vote === 'against'
+                                      ? theme.againstRed
+                                      : theme.background,
+                                  borderColor:
+                                    vote === 'against'
+                                      ? theme.againstRed
+                                      : theme.border,
+                                },
+                              ]}>
+                              <Text
+                                style={[
+                                  styles.voteChoiceText,
+                                  {
+                                    color:
+                                      vote === 'against'
+                                        ? '#FFFFFF'
+                                        : theme.text,
+                                  },
+                                ]}>
+                                Against
+                              </Text>
+                            </Pressable>
+
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityLabel={`${c.name} Abstain`}
+                              disabled={isPV}
+                              onPress={() => setCountryVote(c.code, 'abstain')}
+                              style={[
+                                styles.voteChoiceBtn,
+                                {
+                                  backgroundColor:
+                                    vote === 'abstain'
+                                      ? theme.warningAmber
+                                      : theme.background,
+                                  borderColor:
+                                    vote === 'abstain'
+                                      ? theme.warningAmber
+                                      : theme.border,
+                                  opacity: isPV ? 0.35 : 1,
+                                },
+                              ]}>
+                              <Text
+                                style={[
+                                  styles.voteChoiceText,
+                                  {
+                                    color:
+                                      vote === 'abstain'
+                                        ? '#FFFFFF'
+                                        : theme.textSecondary,
+                                  },
+                                ]}>
+                                Abstain
+                              </Text>
+                            </Pressable>
+                          </View>
+                        </View>
+                      );
+                    })}
+                  </View>
+                )}
 
                 <View style={styles.secondaryControlsRow}>
                   <DiplomaticButton
@@ -1470,7 +1635,7 @@ export default function LiveSessionScreen() {
                     style={styles.flexWide}
                   />
                   <DiplomaticButton
-                    label="Clear"
+                    label="Clear Votes"
                     onPress={clearVotes}
                     style={styles.flexOne}
                   />
@@ -2031,6 +2196,32 @@ const styles = StyleSheet.create({
   voteSteppersRow: {
     flexDirection: 'row',
     gap: 8,
+  },
+  voteCountryRow: {
+    padding: 12,
+    gap: 10,
+  },
+  voteCountryTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  voteChoiceRow: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  voteChoiceBtn: {
+    flex: 1,
+    minHeight: 44,
+    borderWidth: 1,
+    borderRadius: Radius,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  voteChoiceText: {
+    fontFamily: FontFamily.body,
+    fontSize: TypeScale.caption,
+    fontWeight: '700',
   },
   resultStamp: {
     borderWidth: 2,
