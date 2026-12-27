@@ -129,8 +129,13 @@ export default function LiveSessionScreen() {
     if (targetFocus === 'vote') setPanelTab('voting');
   }, [targetPreset, targetFocus]);
 
-  const currentCountry = session.speakers[0]
-    ? UN_COUNTRY_BY_CODE[session.speakers[0]]
+  const activeSpeakerCode =
+    session.yieldStatus?.type === 'delegate'
+      ? session.yieldStatus.toCode
+      : session.speakers[0] ?? null;
+
+  const currentCountry = activeSpeakerCode
+    ? UN_COUNTRY_BY_CODE[activeSpeakerCode]
     : null;
 
   // Timer color states: customizable amber warning, red urgent warning, and red negative overtime
@@ -215,11 +220,15 @@ export default function LiveSessionScreen() {
       .slice(0, 8);
   }, [speakerQuery, presentCountries, session.speakers]);
 
+  const otherPresentCountries = useMemo(
+    () => presentCountries.filter((c) => c.code !== activeSpeakerCode),
+    [presentCountries, activeSpeakerCode]
+  );
+
   const yieldMatches = useMemo(() => {
     const q = yieldQuery.trim().toLowerCase();
-    return presentCountries
+    return otherPresentCountries
       .filter((c) => {
-        if (c.code === session.speakers[0]) return false;
         if (!q) return true;
         return (
           c.name.toLowerCase().includes(q) ||
@@ -227,8 +236,8 @@ export default function LiveSessionScreen() {
           c.code.toLowerCase() === q
         );
       })
-      .slice(0, 6);
-  }, [yieldQuery, presentCountries, session.speakers]);
+      .slice(0, 8);
+  }, [yieldQuery, otherPresentCountries]);
 
   const filteredRollCountries = useMemo(() => {
     const q = rollQuery.trim().toLowerCase();
@@ -844,8 +853,11 @@ export default function LiveSessionScreen() {
                     variant={
                       session.yieldStatus?.type === 'delegate'
                         ? 'for'
-                        : 'secondary'
+                        : showYieldPicker
+                          ? 'primary'
+                          : 'secondary'
                     }
+                    disabled={session.yieldStatus?.type === 'delegate'}
                     onPress={() => setShowYieldPicker((v) => !v)}
                     style={styles.flexOne}
                   />
@@ -881,41 +893,86 @@ export default function LiveSessionScreen() {
                       styles.yieldPickerBox,
                       {
                         backgroundColor: theme.background,
-                        borderColor: theme.border,
+                        borderColor: theme.accent,
                       },
                     ]}>
-                    <TextInput
-                      value={yieldQuery}
-                      onChangeText={setYieldQuery}
-                      placeholder="Search country to yield to..."
-                      placeholderTextColor={theme.textSecondary}
-                      style={[
-                        styles.configInput,
-                        {
-                          backgroundColor: theme.surface,
-                          borderColor: theme.border,
-                          color: theme.text,
-                        },
-                      ]}
-                    />
-                    {yieldMatches.map((c) => (
-                      <Pressable
-                        key={c.code}
-                        onPress={() => {
-                          yieldToDelegate(c.code);
+                    {otherPresentCountries.length === 0 ? (
+                      <StateNotice
+                        kind="empty"
+                        title="No other present delegates"
+                        message="Mark at least one other country Present in Roll Call to yield remaining time to a delegate."
+                        actionLabel="Open Roll Call"
+                        onAction={() => {
                           setShowYieldPicker(false);
-                          setYieldQuery('');
+                          setPanelTab('rollcall');
                         }}
-                        style={[
-                          styles.searchResultRow,
-                          { borderTopColor: theme.border },
-                        ]}>
-                        <FlagSvg code={c.code} height={18} />
-                        <Text style={[styles.bodyText, { color: theme.text }]}>
-                          {c.name}
+                      />
+                    ) : (
+                      <>
+                        <Text
+                          style={[
+                            styles.smallLabel,
+                            { color: theme.textSecondary },
+                          ]}>
+                          YIELD TO A PRESENT DELEGATE ({otherPresentCountries.length} AVAILABLE)
                         </Text>
-                      </Pressable>
-                    ))}
+                        <TextInput
+                          value={yieldQuery}
+                          onChangeText={setYieldQuery}
+                          placeholder="Search present country to yield to..."
+                          placeholderTextColor={theme.textSecondary}
+                          style={[
+                            styles.configInput,
+                            {
+                              backgroundColor: theme.surface,
+                              borderColor: theme.border,
+                              color: theme.text,
+                            },
+                          ]}
+                        />
+                        {yieldMatches.length === 0 ? (
+                          <Text
+                            style={[
+                              styles.emptyInlineNote,
+                              { color: theme.textSecondary },
+                            ]}>
+                            No present delegate matches “{yieldQuery.trim()}”.
+                          </Text>
+                        ) : (
+                          yieldMatches.map((c) => (
+                            <Pressable
+                              key={c.code}
+                              accessibilityRole="button"
+                              onPress={() => {
+                                yieldToDelegate(c.code);
+                                setShowYieldPicker(false);
+                                setYieldQuery('');
+                              }}
+                              style={[
+                                styles.searchResultRow,
+                                { borderTopColor: theme.border },
+                              ]}>
+                              <FlagSvg code={c.code} height={18} />
+                              <Text
+                                style={[
+                                  styles.bodyText,
+                                  styles.flexOne,
+                                  { color: theme.text },
+                                ]}>
+                                {c.name}
+                              </Text>
+                              <Text
+                                style={[
+                                  styles.addTag,
+                                  { color: theme.accent },
+                                ]}>
+                                Yield →
+                              </Text>
+                            </Pressable>
+                          ))
+                        )}
+                      </>
+                    )}
                   </View>
                 )}
               </View>
@@ -1990,6 +2047,11 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.body,
     fontSize: TypeScale.caption,
     fontWeight: '600',
+  },
+  emptyInlineNote: {
+    fontFamily: FontFamily.body,
+    fontSize: TypeScale.caption,
+    paddingVertical: 8,
   },
   yieldPickerBox: {
     borderWidth: 1,

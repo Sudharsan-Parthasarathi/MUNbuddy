@@ -627,19 +627,12 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const yieldToDelegate = useCallback((countryCode: string) => {
-    setSession((prev) => {
-      const updated =
-        prev.speakers.length > 0
-          ? [countryCode, ...prev.speakers.slice(1)]
-          : [countryCode];
-      return {
-        ...prev,
-        speakers: updated,
-        running: false,
-        speakerEndAt: null,
-        yieldStatus: { type: 'delegate', toCode: countryCode },
-      };
-    });
+    setSession((prev) => ({
+      ...prev,
+      running: false,
+      speakerEndAt: null,
+      yieldStatus: { type: 'delegate', toCode: countryCode },
+    }));
   }, []);
 
   const addSpeaker = useCallback((countryCode: string) => {
