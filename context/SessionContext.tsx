@@ -1,0 +1,742 @@
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { AppState, Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+import { triggerTimerAlert } from '@/utils/timerAlerts';
+
+export type SessionMode = 'gsl' | 'mod' | 'unmod' | 'for-against' | 'custom';
+export type AttendanceStatus = 'absent' | 'present' | 'present_voting';
+export type YieldStatus =
+  | null
+  | { type: 'chair' }
+  | { type: 'questions' }
+  | { type: 'delegate'; toCode: string };
+
+interface ResetSnapshot {
+  mode: SessionMode;
+  speakerRemaining: number;
+  caucusRemaining: number;
+  modSlotsRemaining: number;
+  speakerInitial: number;
+}
+
+export interface PersistedSession {
+  mode: SessionMode;
+  // Speaker timer
+  speakerInitial: number;
+  speakerRemaining: number;
+  speakerEndAt: number | null;
+  // Moderated caucus total timer
+  modTotalInitial: number;
+  modSpeakerInitial: number;
+  caucusRemaining: number;
+  caucusEndAt: number | null;
+  modSlotsRemaining: number;
+  modTopic: string;
+  // Unmod
+  unmodInitial: number;
+  unmodPurpose: string;
+  // For / Against
+  forAgainstStance: 'FOR' | 'AGAINST';
+  forRemaining: number;
+  againstRemaining: number;
+  // Custom
+  customLabel: string;
+  customInitial: number;
+  // Running & alerts
+  running: boolean;
+  alertsMuted: boolean;
+  // Yield
+  yieldStatus: YieldStatus;
+  // Speakers' list (ISO 2-letter codes)
+  speakers: string[];
+  // Roll call attendance across 195 UN countries
+  attendance: Record<string, AttendanceStatus>;
+  // Substantive vote tally
+  votesFor: number;
+  votesAgainst: number;
+  votesAbstain: number;
+  voteResult: 'ADOPTED' | 'REJECTED' | null;
+}
+
+const STORAGE_KEY = 'munbuddy_live_session_v1';
+
+const DEFAULT_SESSION: PersistedSession = {
+  mode: 'gsl',
+  speakerInitial: 90,
+  speakerRemaining: 90,
+  speakerEndAt: null,
+  modTotalInitial: 600,
+  modSpeakerInitial: 60,
+  caucusRemaining: 600,
+  caucusEndAt: null,
+  modSlotsRemaining: 10,
+  modTopic: 'Financing national cyber defense',
+  unmodInitial: 900,
+  unmodPurpose: 'Drafting Working Papers & merging blocs',
+  forAgainstStance: 'FOR',
+  forRemaining: 2,
+  againstRemaining: 2,
+  customLabel: 'Right of Reply',
+  customInitial: 30,
+  running: false,
+  alertsMuted: false,
+  yieldStatus: null,
+  speakers: ['EE', 'JP', 'KE', 'NP'],
+  attendance: {
+    EE: 'present_voting',
+    JP: 'present_voting',
+    KE: 'present',
+    BR: 'present',
+    DE: 'present_voting',
+    FR: 'present_voting',
+    IN: 'present',
+    NP: 'present',
+    CH: 'present',
+    US: 'present_voting',
+    GB: 'present_voting',
+    CN: 'present_voting',
+  },
+  votesFor: 0,
+  votesAgainst: 0,
+  votesAbstain: 0,
+  voteResult: null,
+};
+
+interface SessionContextValue {
+  session: PersistedSession;
+  undoAvailable: boolean;
+  setMode: (mode: SessionMode) => void;
+  toggleRunning: () => void;
+  resetTimer: () => void;
+  undoReset: () => void;
+  addSeconds: (delta: number) => void;
+  nextSpeaker: () => void;
+  setAlertsMuted: (muted: boolean) => void;
+  configureGslTime: (seconds: number) => void;
+  configureModCaucus: (totalSec: number, speakerSec: number, topic: string) => void;
+  configureUnmod: (totalSec: number, purpose: string) => void;
+  configureForAgainst: (stance: 'FOR' | 'AGAINST', forSlots: number, againstSlots: number, speechSec: number) => void;
+  configureCustom: (seconds: number, label: string) => void;
+  yieldToChair: () => void;
+  yieldToQuestions: () => void;
+  yieldToDelegate: (countryCode: string) => void;
+  addSpeaker: (countryCode: string) => void;
+  moveSpeaker: (index: number, delta: -1 | 1) => void;
+  removeSpeaker: (index: number) => void;
+  setCountryAttendance: (code: string, status: AttendanceStatus) => void;
+  clearAttendance: () => void;
+  adjustVote: (kind: 'for' | 'against' | 'abstain', delta: number) => void;
+  recordVoteOutcome: () => void;
+  clearVotes: () => void;
+}
+
+const SessionContext = createContext<SessionContextValue | null>(null);
+
+export function SessionProvider({ children }: { children: React.ReactNode }) {
+  const [session, setSession] = useState<PersistedSession>(DEFAULT_SESSION);
+  const [undoSnapshot, setUndoSnapshot] = useState<ResetSnapshot | null>(null);
+  const hydratedRef = useRef(false);
+  const warned15Ref = useRef(false);
+  const warned5Ref = useRef(false);
+  const elapsedAlertedRef = useRef(false);
+
+  // Hydrate persisted session from AsyncStorage on mount
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        const raw = await AsyncStorage.getItem(STORAGE_KEY);
+        if (!mounted) return;
+        if (raw) {
+          const parsed = JSON.parse(raw) as Partial<PersistedSession>;
+          const merged: PersistedSession = { ...DEFAULT_SESSION, ...parsed };
+          // Recalculate wall-clock remaining if it was running when app closed
+          if (merged.running && merged.speakerEndAt) {
+            const now = Date.now();
+            const rem = Math.max(0, Math.ceil((merged.speakerEndAt - now) / 1000));
+            merged.speakerRemaining = rem;
+            if (merged.mode === 'mod' && merged.caucusEndAt) {
+              merged.caucusRemaining = Math.max(
+                0,
+                Math.ceil((merged.caucusEndAt - now) / 1000)
+              );
+            }
+            if (rem === 0) {
+              merged.running = false;
+              merged.speakerEndAt = null;
+              merged.caucusEndAt = null;
+            }
+          }
+          setSession(merged);
+        }
+      } catch {
+        // ignore storage errors
+      } finally {
+        hydratedRef.current = true;
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  // Auto-save whenever session changes
+  useEffect(() => {
+    if (!hydratedRef.current) return;
+    AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(session)).catch(() => {});
+  }, [session]);
+
+  // Accurate wall-clock tick (survives phone lock, backgrounding, and tab switching)
+  const syncClock = useCallback(() => {
+    setSession((prev) => {
+      if (!prev.running || !prev.speakerEndAt) return prev;
+      const now = Date.now();
+      const nextSpeakerRem = Math.max(
+        0,
+        Math.ceil((prev.speakerEndAt - now) / 1000)
+      );
+      const nextCaucusRem =
+        prev.mode === 'mod' && prev.caucusEndAt
+          ? Math.max(0, Math.ceil((prev.caucusEndAt - now) / 1000))
+          : prev.caucusRemaining;
+
+      // Fire 15s warning, 5s stronger warning, and 0s elapsed alert once per run
+      if (
+        prev.speakerInitial > 15 &&
+        nextSpeakerRem <= 15 &&
+        nextSpeakerRem > 5 &&
+        !warned15Ref.current
+      ) {
+        warned15Ref.current = true;
+        triggerTimerAlert('warning', prev.alertsMuted);
+      }
+      if (
+        prev.speakerInitial > 5 &&
+        nextSpeakerRem <= 5 &&
+        nextSpeakerRem > 0 &&
+        !warned5Ref.current
+      ) {
+        warned5Ref.current = true;
+        triggerTimerAlert('urgent', prev.alertsMuted);
+      }
+      if (nextSpeakerRem === 0 && !elapsedAlertedRef.current) {
+        elapsedAlertedRef.current = true;
+        triggerTimerAlert('elapsed', prev.alertsMuted);
+      }
+
+      const stopped =
+        nextSpeakerRem === 0 || (prev.mode === 'mod' && nextCaucusRem === 0);
+
+      if (
+        nextSpeakerRem === prev.speakerRemaining &&
+        nextCaucusRem === prev.caucusRemaining &&
+        !stopped
+      ) {
+        return prev;
+      }
+
+      return {
+        ...prev,
+        speakerRemaining: nextSpeakerRem,
+        caucusRemaining: nextCaucusRem,
+        running: stopped ? false : prev.running,
+        speakerEndAt: stopped ? null : prev.speakerEndAt,
+        caucusEndAt: stopped ? null : prev.caucusEndAt,
+      };
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!session.running) return;
+    const id = setInterval(syncClock, 250);
+    const appSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') syncClock();
+    });
+    const onVis = () => {
+      if (typeof document !== 'undefined' && !document.hidden) syncClock();
+    };
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVis);
+    }
+    return () => {
+      clearInterval(id);
+      appSub.remove();
+      if (Platform.OS === 'web' && typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVis);
+      }
+    };
+  }, [session.running, syncClock]);
+
+  const resetAlertFlags = () => {
+    warned15Ref.current = false;
+    warned5Ref.current = false;
+    elapsedAlertedRef.current = false;
+  };
+
+  const setMode = useCallback((mode: SessionMode) => {
+    resetAlertFlags();
+    setUndoSnapshot(null);
+    setSession((prev) => {
+      let speakerInit = prev.speakerInitial;
+      if (mode === 'gsl') speakerInit = 90;
+      else if (mode === 'mod') speakerInit = prev.modSpeakerInitial;
+      else if (mode === 'unmod') speakerInit = prev.unmodInitial;
+      else if (mode === 'for-against') speakerInit = 60;
+      else if (mode === 'custom') speakerInit = prev.customInitial;
+
+      return {
+        ...prev,
+        mode,
+        speakerInitial: speakerInit,
+        speakerRemaining: speakerInit,
+        speakerEndAt: null,
+        caucusRemaining:
+          mode === 'mod' ? prev.modTotalInitial : prev.caucusRemaining,
+        caucusEndAt: null,
+        modSlotsRemaining:
+          mode === 'mod'
+            ? Math.max(1, Math.floor(prev.modTotalInitial / prev.modSpeakerInitial))
+            : prev.modSlotsRemaining,
+        running: false,
+        yieldStatus: null,
+      };
+    });
+  }, []);
+
+  const toggleRunning = useCallback(() => {
+    setSession((prev) => {
+      if (prev.running) {
+        return {
+          ...prev,
+          running: false,
+          speakerEndAt: null,
+          caucusEndAt: null,
+        };
+      }
+      const startSpeakerRem =
+        prev.speakerRemaining === 0 ? prev.speakerInitial : prev.speakerRemaining;
+      const startCaucusRem =
+        prev.mode === 'mod' && prev.caucusRemaining === 0
+          ? prev.modTotalInitial
+          : prev.caucusRemaining;
+      if (startSpeakerRem > 15) warned15Ref.current = false;
+      if (startSpeakerRem > 5) warned5Ref.current = false;
+      elapsedAlertedRef.current = false;
+
+      const now = Date.now();
+      return {
+        ...prev,
+        speakerRemaining: startSpeakerRem,
+        speakerEndAt: now + startSpeakerRem * 1000,
+        caucusRemaining: startCaucusRem,
+        caucusEndAt:
+          prev.mode === 'mod' ? now + startCaucusRem * 1000 : null,
+        running: true,
+      };
+    });
+  }, []);
+
+  const resetTimer = useCallback(() => {
+    resetAlertFlags();
+    setSession((prev) => {
+      setUndoSnapshot({
+        mode: prev.mode,
+        speakerRemaining: prev.speakerRemaining,
+        caucusRemaining: prev.caucusRemaining,
+        modSlotsRemaining: prev.modSlotsRemaining,
+        speakerInitial: prev.speakerInitial,
+      });
+      return {
+        ...prev,
+        running: false,
+        speakerRemaining: prev.speakerInitial,
+        speakerEndAt: null,
+        caucusRemaining:
+          prev.mode === 'mod' ? prev.modTotalInitial : prev.caucusRemaining,
+        caucusEndAt: null,
+        modSlotsRemaining:
+          prev.mode === 'mod'
+            ? Math.max(1, Math.floor(prev.modTotalInitial / prev.modSpeakerInitial))
+            : prev.modSlotsRemaining,
+        yieldStatus: null,
+      };
+    });
+  }, []);
+
+  const undoReset = useCallback(() => {
+    if (!undoSnapshot) return;
+    setSession((prev) => ({
+      ...prev,
+      mode: undoSnapshot.mode,
+      speakerInitial: undoSnapshot.speakerInitial,
+      speakerRemaining: undoSnapshot.speakerRemaining,
+      caucusRemaining: undoSnapshot.caucusRemaining,
+      modSlotsRemaining: undoSnapshot.modSlotsRemaining,
+      running: false,
+      speakerEndAt: null,
+      caucusEndAt: null,
+    }));
+    setUndoSnapshot(null);
+  }, [undoSnapshot]);
+
+  const addSeconds = useCallback((delta: number) => {
+    setSession((prev) => {
+      const nextRem = Math.max(5, prev.speakerRemaining + delta);
+      const nextInit = Math.max(prev.speakerInitial, nextRem);
+      const now = Date.now();
+      if (nextRem > 15) warned15Ref.current = false;
+      if (nextRem > 5) warned5Ref.current = false;
+      elapsedAlertedRef.current = false;
+      return {
+        ...prev,
+        speakerInitial: nextInit,
+        speakerRemaining: nextRem,
+        speakerEndAt: prev.running ? now + nextRem * 1000 : null,
+      };
+    });
+  }, []);
+
+  const nextSpeaker = useCallback(() => {
+    resetAlertFlags();
+    setSession((prev) => {
+      const nextSpeakers = prev.speakers.length > 0 ? prev.speakers.slice(1) : [];
+      if (prev.mode === 'mod') {
+        const nextSlots = Math.max(0, prev.modSlotsRemaining - 1);
+        const nextSpeakerRem = Math.min(prev.modSpeakerInitial, prev.caucusRemaining);
+        return {
+          ...prev,
+          speakers: nextSpeakers,
+          speakerInitial: prev.modSpeakerInitial,
+          speakerRemaining: nextSpeakerRem,
+          speakerEndAt: null,
+          caucusEndAt: null,
+          modSlotsRemaining: nextSlots,
+          running: false,
+          yieldStatus: null,
+        };
+      }
+      if (prev.mode === 'for-against') {
+        const decFor = prev.forAgainstStance === 'FOR' ? Math.max(0, prev.forRemaining - 1) : prev.forRemaining;
+        const decAgainst = prev.forAgainstStance === 'AGAINST' ? Math.max(0, prev.againstRemaining - 1) : prev.againstRemaining;
+        const nextStance: 'FOR' | 'AGAINST' =
+          prev.forAgainstStance === 'FOR' && decAgainst > 0
+            ? 'AGAINST'
+            : prev.forAgainstStance === 'AGAINST' && decFor > 0
+              ? 'FOR'
+              : decFor > 0
+                ? 'FOR'
+                : 'AGAINST';
+        return {
+          ...prev,
+          speakers: nextSpeakers,
+          forRemaining: decFor,
+          againstRemaining: decAgainst,
+          forAgainstStance: nextStance,
+          speakerRemaining: prev.speakerInitial,
+          speakerEndAt: null,
+          running: false,
+          yieldStatus: null,
+        };
+      }
+      return {
+        ...prev,
+        speakers: nextSpeakers,
+        speakerRemaining: prev.speakerInitial,
+        speakerEndAt: null,
+        running: false,
+        yieldStatus: null,
+      };
+    });
+  }, []);
+
+  const setAlertsMuted = useCallback((muted: boolean) => {
+    setSession((prev) => ({ ...prev, alertsMuted: muted }));
+  }, []);
+
+  const configureGslTime = useCallback((seconds: number) => {
+    resetAlertFlags();
+    const safe = Math.max(15, seconds);
+    setSession((prev) => ({
+      ...prev,
+      mode: 'gsl',
+      speakerInitial: safe,
+      speakerRemaining: safe,
+      speakerEndAt: null,
+      running: false,
+      yieldStatus: null,
+    }));
+  }, []);
+
+  const configureModCaucus = useCallback(
+    (totalSec: number, speakerSec: number, topic: string) => {
+      resetAlertFlags();
+      const safeSpeaker = Math.max(15, speakerSec);
+      const safeTotal = Math.max(safeSpeaker, totalSec);
+      setSession((prev) => ({
+        ...prev,
+        mode: 'mod',
+        modTotalInitial: safeTotal,
+        modSpeakerInitial: safeSpeaker,
+        speakerInitial: safeSpeaker,
+        speakerRemaining: safeSpeaker,
+        caucusRemaining: safeTotal,
+        modSlotsRemaining: Math.max(1, Math.floor(safeTotal / safeSpeaker)),
+        modTopic: topic,
+        speakerEndAt: null,
+        caucusEndAt: null,
+        running: false,
+        yieldStatus: null,
+      }));
+    },
+    []
+  );
+
+  const configureUnmod = useCallback((totalSec: number, purpose: string) => {
+    resetAlertFlags();
+    const safe = Math.max(60, totalSec);
+    setSession((prev) => ({
+      ...prev,
+      mode: 'unmod',
+      unmodInitial: safe,
+      unmodPurpose: purpose,
+      speakerInitial: safe,
+      speakerRemaining: safe,
+      speakerEndAt: null,
+      running: false,
+      yieldStatus: null,
+    }));
+  }, []);
+
+  const configureForAgainst = useCallback(
+    (
+      stance: 'FOR' | 'AGAINST',
+      forSlots: number,
+      againstSlots: number,
+      speechSec: number
+    ) => {
+      resetAlertFlags();
+      const safe = Math.max(15, speechSec);
+      setSession((prev) => ({
+        ...prev,
+        mode: 'for-against',
+        forAgainstStance: stance,
+        forRemaining: Math.max(0, forSlots),
+        againstRemaining: Math.max(0, againstSlots),
+        speakerInitial: safe,
+        speakerRemaining: safe,
+        speakerEndAt: null,
+        running: false,
+        yieldStatus: null,
+      }));
+    },
+    []
+  );
+
+  const configureCustom = useCallback((seconds: number, label: string) => {
+    resetAlertFlags();
+    const safe = Math.max(10, seconds);
+    setSession((prev) => ({
+      ...prev,
+      mode: 'custom',
+      customLabel: label || 'Custom Timer',
+      customInitial: safe,
+      speakerInitial: safe,
+      speakerRemaining: safe,
+      speakerEndAt: null,
+      running: false,
+      yieldStatus: null,
+    }));
+  }, []);
+
+  const yieldToChair = useCallback(() => {
+    setSession((prev) => ({
+      ...prev,
+      running: false,
+      speakerEndAt: null,
+      yieldStatus: { type: 'chair' },
+    }));
+  }, []);
+
+  const yieldToQuestions = useCallback(() => {
+    setSession((prev) => ({
+      ...prev,
+      running: false,
+      speakerEndAt: null,
+      yieldStatus: { type: 'questions' },
+    }));
+  }, []);
+
+  const yieldToDelegate = useCallback((countryCode: string) => {
+    setSession((prev) => {
+      const updated =
+        prev.speakers.length > 0
+          ? [countryCode, ...prev.speakers.slice(1)]
+          : [countryCode];
+      return {
+        ...prev,
+        speakers: updated,
+        running: false,
+        speakerEndAt: null,
+        yieldStatus: { type: 'delegate', toCode: countryCode },
+      };
+    });
+  }, []);
+
+  const addSpeaker = useCallback((countryCode: string) => {
+    setSession((prev) => {
+      if (prev.speakers.includes(countryCode)) return prev;
+      return { ...prev, speakers: [...prev.speakers, countryCode] };
+    });
+  }, []);
+
+  const moveSpeaker = useCallback((index: number, delta: -1 | 1) => {
+    setSession((prev) => {
+      const target = index + delta;
+      if (target < 0 || target >= prev.speakers.length) return prev;
+      const copy = [...prev.speakers];
+      const temp = copy[index];
+      copy[index] = copy[target];
+      copy[target] = temp;
+      return { ...prev, speakers: copy };
+    });
+  }, []);
+
+  const removeSpeaker = useCallback((index: number) => {
+    setSession((prev) => ({
+      ...prev,
+      speakers: prev.speakers.filter((_, i) => i !== index),
+    }));
+  }, []);
+
+  const setCountryAttendance = useCallback(
+    (code: string, status: AttendanceStatus) => {
+      setSession((prev) => ({
+        ...prev,
+        attendance: { ...prev.attendance, [code]: status },
+      }));
+    },
+    []
+  );
+
+  const clearAttendance = useCallback(() => {
+    setSession((prev) => ({ ...prev, attendance: {} }));
+  }, []);
+
+  const adjustVote = useCallback(
+    (kind: 'for' | 'against' | 'abstain', delta: number) => {
+      setSession((prev) => ({
+        ...prev,
+        votesFor:
+          kind === 'for' ? Math.max(0, prev.votesFor + delta) : prev.votesFor,
+        votesAgainst:
+          kind === 'against'
+            ? Math.max(0, prev.votesAgainst + delta)
+            : prev.votesAgainst,
+        votesAbstain:
+          kind === 'abstain'
+            ? Math.max(0, prev.votesAbstain + delta)
+            : prev.votesAbstain,
+        voteResult: null,
+      }));
+    },
+    []
+  );
+
+  const recordVoteOutcome = useCallback(() => {
+    setSession((prev) => {
+      if (prev.votesFor + prev.votesAgainst === 0) return prev;
+      return {
+        ...prev,
+        voteResult: prev.votesFor > prev.votesAgainst ? 'ADOPTED' : 'REJECTED',
+      };
+    });
+  }, []);
+
+  const clearVotes = useCallback(() => {
+    setSession((prev) => ({
+      ...prev,
+      votesFor: 0,
+      votesAgainst: 0,
+      votesAbstain: 0,
+      voteResult: null,
+    }));
+  }, []);
+
+  const value = useMemo<SessionContextValue>(
+    () => ({
+      session,
+      undoAvailable: undoSnapshot !== null,
+      setMode,
+      toggleRunning,
+      resetTimer,
+      undoReset,
+      addSeconds,
+      nextSpeaker,
+      setAlertsMuted,
+      configureGslTime,
+      configureModCaucus,
+      configureUnmod,
+      configureForAgainst,
+      configureCustom,
+      yieldToChair,
+      yieldToQuestions,
+      yieldToDelegate,
+      addSpeaker,
+      moveSpeaker,
+      removeSpeaker,
+      setCountryAttendance,
+      clearAttendance,
+      adjustVote,
+      recordVoteOutcome,
+      clearVotes,
+    }),
+    [
+      session,
+      undoSnapshot,
+      setMode,
+      toggleRunning,
+      resetTimer,
+      undoReset,
+      addSeconds,
+      nextSpeaker,
+      setAlertsMuted,
+      configureGslTime,
+      configureModCaucus,
+      configureUnmod,
+      configureForAgainst,
+      configureCustom,
+      yieldToChair,
+      yieldToQuestions,
+      yieldToDelegate,
+      addSpeaker,
+      moveSpeaker,
+      removeSpeaker,
+      setCountryAttendance,
+      clearAttendance,
+      adjustVote,
+      recordVoteOutcome,
+      clearVotes,
+    ]
+  );
+
+  return (
+    <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
+  );
+}
+
+export function useSession() {
+  const ctx = useContext(SessionContext);
+  if (!ctx) {
+    throw new Error('useSession must be used within SessionProvider');
+  }
+  return ctx;
+}

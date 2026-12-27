@@ -19,6 +19,7 @@ import { StateNotice } from '@/components/StateNotice';
 import { useAppPreferences } from '@/context/AppPreferencesContext';
 import { POINTS_AND_MOTIONS } from '@/data/pointsAndMotions';
 import { OPERATIVE_CLAUSES, PREAMBULATORY_CLAUSES } from '@/data/clauses';
+import { findCountryByCodeOrName } from '@/data/unCountries';
 import { copyOrShareText } from '@/utils/clipboard';
 
 export default function ConferenceKitScreen() {
@@ -34,17 +35,20 @@ export default function ConferenceKitScreen() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const countryName = kit.country.trim();
-  const code = countryName
-    ? (countryName.split(/\s+/).length >= 2
-        ? `${countryName.split(/\s+/)[0][0]}${countryName.split(/\s+/)[1][0]}`
-        : countryName.slice(0, 2)
-      ).toUpperCase()
-    : 'UN';
+  const matchedCountry = findCountryByCodeOrName(countryName);
+  const code = matchedCountry
+    ? matchedCountry.code
+    : countryName
+      ? (countryName.split(/\s+/).length >= 2
+          ? `${countryName.split(/\s+/)[0][0]}${countryName.split(/\s+/)[1][0]}`
+          : countryName.slice(0, 2)
+        ).toUpperCase()
+      : 'UN';
 
   const myPlacard: Delegation = {
     code,
-    name: countryName || 'Your Assigned Country',
-    stripes: ['#1F5FBF', '#FFFFFF', '#101828'],
+    name: matchedCountry ? matchedCountry.name : countryName || 'Your Assigned Country',
+    isObserver: matchedCountry?.isObserver,
   };
 
   const pinnedMotionItems = POINTS_AND_MOTIONS.filter((m) =>

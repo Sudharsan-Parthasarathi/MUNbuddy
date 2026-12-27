@@ -5,31 +5,34 @@ import Colors from '@/constants/Colors';
 import { FontFamily, Radius, TypeScale } from '@/constants/Typography';
 import { useColorScheme } from '@/components/useColorScheme';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { FlagSvg } from '@/components/FlagSvg';
+import { UN_COUNTRY_BY_CODE, UNCountry } from '@/data/unCountries';
 
 export interface Delegation {
   code: string;
   name: string;
   shortName?: string;
-  stripes: [string, string, string];
-  orientation?: 'horizontal' | 'vertical';
+  isObserver?: boolean;
 }
 
 export const SAMPLE_DELEGATIONS: Delegation[] = [
-  { code: 'EE', name: 'Republic of Estonia', shortName: 'Estonia', stripes: ['#0072CE', '#101828', '#FFFFFF'] },
-  { code: 'JP', name: 'Japan', shortName: 'Japan', stripes: ['#FFFFFF', '#BC002D', '#FFFFFF'], orientation: 'vertical' },
-  { code: 'KE', name: 'Republic of Kenya', shortName: 'Kenya', stripes: ['#101828', '#BB0000', '#006600'] },
-  { code: 'BR', name: 'Federative Republic of Brazil', shortName: 'Brazil', stripes: ['#009C3B', '#FFDF00', '#002776'] },
-  { code: 'DE', name: 'Federal Republic of Germany', shortName: 'Germany', stripes: ['#101828', '#DD0000', '#FFCE00'] },
-  { code: 'FR', name: 'French Republic', shortName: 'France', stripes: ['#0055A4', '#FFFFFF', '#EF4135'], orientation: 'vertical' },
-  { code: 'IN', name: 'Republic of India', shortName: 'India', stripes: ['#FF9933', '#FFFFFF', '#138808'] },
-  { code: 'EG', name: 'Arab Republic of Egypt', shortName: 'Egypt', stripes: ['#CE1126', '#FFFFFF', '#101828'] },
-  { code: 'NO', name: 'Kingdom of Norway', shortName: 'Norway', stripes: ['#BA0C2F', '#00205B', '#BA0C2F'] },
-  { code: 'CL', name: 'Republic of Chile', shortName: 'Chile', stripes: ['#0039A6', '#FFFFFF', '#D52B1E'] },
-];
+  'EE',
+  'JP',
+  'KE',
+  'BR',
+  'DE',
+  'FR',
+  'IN',
+  'EG',
+  'NO',
+  'NP',
+]
+  .map((code) => UN_COUNTRY_BY_CODE[code])
+  .filter((c): c is UNCountry => Boolean(c));
 
 interface CountryPlacardProps {
   delegation: Delegation;
-  size?: 'compact' | 'large';
+  size?: 'compact' | 'large' | 'projector';
   raised?: boolean;
   subtitle?: string;
   style?: ViewStyle;
@@ -71,13 +74,15 @@ export function CountryPlacard({
   }, [raised, reducedMotion, liftY]);
 
   const isLarge = size === 'large';
-  const isVertical = delegation.orientation === 'vertical';
+  const isProjector = size === 'projector';
+  const flagHeight = isProjector ? 54 : isLarge ? 36 : 22;
 
   return (
     <Animated.View
       style={[
         styles.placard,
         isLarge && styles.placardLarge,
+        isProjector && styles.placardProjector,
         {
           backgroundColor: theme.surface,
           borderColor: raised ? theme.accent : theme.border,
@@ -85,20 +90,7 @@ export function CountryPlacard({
         },
         style,
       ]}>
-      {/* Geometric Painted Flag Emblem (No Emoji) */}
-      <View
-        style={[
-          styles.flagFrame,
-          isLarge && styles.flagFrameLarge,
-          {
-            borderColor: theme.border,
-            flexDirection: isVertical ? 'row' : 'column',
-          },
-        ]}>
-        <View style={[styles.stripe, { backgroundColor: delegation.stripes[0] }]} />
-        <View style={[styles.stripe, { backgroundColor: delegation.stripes[1] }]} />
-        <View style={[styles.stripe, { backgroundColor: delegation.stripes[2] }]} />
-      </View>
+      <FlagSvg code={delegation.code} height={flagHeight} />
 
       <View style={styles.textWrap}>
         <View style={styles.topRow}>
@@ -113,8 +105,25 @@ export function CountryPlacard({
             ]}>
             {delegation.code}
           </Text>
+          {delegation.isObserver && (
+            <View
+              style={[
+                styles.observerPill,
+                {
+                  backgroundColor: theme.warningAmberBg,
+                  borderColor: theme.warningAmber,
+                },
+              ]}>
+              <Text
+                style={[styles.observerText, { color: theme.warningAmber }]}>
+                OBSERVER STATE
+              </Text>
+            </View>
+          )}
           {subtitle ? (
-            <Text style={[styles.subtitle, { color: theme.textSecondary }]} numberOfLines={1}>
+            <Text
+              style={[styles.subtitle, { color: theme.textSecondary }]}
+              numberOfLines={1}>
               {subtitle}
             </Text>
           ) : null}
@@ -123,9 +132,10 @@ export function CountryPlacard({
           style={[
             styles.name,
             isLarge && styles.nameLarge,
+            isProjector && styles.nameProjector,
             { color: theme.text },
           ]}
-          numberOfLines={1}>
+          numberOfLines={isProjector ? 2 : 1}>
           {delegation.name}
         </Text>
       </View>
@@ -142,35 +152,26 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     gap: 12,
-    minHeight: 44,
+    minHeight: 48,
   },
   placardLarge: {
     paddingHorizontal: 16,
-    paddingVertical: 14,
-    gap: 16,
+    paddingVertical: 12,
+    gap: 14,
   },
-  flagFrame: {
-    width: 30,
-    height: 20,
-    borderRadius: 3,
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  flagFrameLarge: {
-    width: 44,
-    height: 30,
-    borderRadius: 4,
-  },
-  stripe: {
-    flex: 1,
+  placardProjector: {
+    paddingHorizontal: 24,
+    paddingVertical: 18,
+    gap: 20,
   },
   textWrap: {
     flex: 1,
   },
   topRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
     marginBottom: 2,
   },
   code: {
@@ -183,8 +184,19 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     overflow: 'hidden',
   },
+  observerPill: {
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 4,
+    borderWidth: 1,
+  },
+  observerText: {
+    fontFamily: FontFamily.mono,
+    fontSize: 11,
+    fontWeight: '700',
+  },
   subtitle: {
-    fontFamily: FontFamily.body,
+    fontFamily: FontFamily.mono,
     fontSize: TypeScale.caption,
   },
   name: {
@@ -194,5 +206,8 @@ const styles = StyleSheet.create({
   },
   nameLarge: {
     fontSize: TypeScale.title,
+  },
+  nameProjector: {
+    fontSize: 32,
   },
 });

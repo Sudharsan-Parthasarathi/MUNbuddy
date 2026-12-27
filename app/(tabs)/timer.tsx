@@ -1,15 +1,13 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
+import { useKeepAwake } from 'expo-keep-awake';
 import {
-  Animated,
-  LayoutAnimation,
-  Platform,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
-  UIManager,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -18,886 +16,1386 @@ import Colors from '@/constants/Colors';
 import { FontFamily, Radius, TypeScale } from '@/constants/Typography';
 import { useColorScheme } from '@/components/useColorScheme';
 import { DiplomaticButton } from '@/components/DiplomaticButton';
-import {
-  CountryPlacard,
-  Delegation,
-  SAMPLE_DELEGATIONS,
-} from '@/components/CountryPlacard';
-import { TimerRing } from '@/components/TimerRing';
-import { StateNotice } from '@/components/StateNotice';
+import { CountryPlacard } from '@/components/CountryPlacard';
+import { FlagSvg } from '@/components/FlagSvg';
 import { DeepLinkList, ReturnBanner } from '@/components/DeepLink';
-import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { triggerTimerAlert } from '@/utils/timerAlerts';
+import { StateNotice } from '@/components/StateNotice';
+import {
+  AttendanceStatus,
+  SessionMode,
+  useSession,
+} from '@/context/SessionContext';
+import {
+  UN_COUNTRIES,
+  UN_COUNTRY_BY_CODE,
+  UN_REGIONS,
+  UNRegion,
+} from '@/data/unCountries';
 
-if (
-  Platform.OS === 'android' &&
-  UIManager.setLayoutAnimationEnabledExperimental
-) {
-  UIManager.setLayoutAnimationEnabledExperimental(true);
-}
-
-const PRESETS = [
-  { label: 'GSL 90s', seconds: 90 },
-  { label: 'Mod 60s', seconds: 60 },
-  { label: 'Mod 45s', seconds: 45 },
-  { label: 'Unmod 10m', seconds: 600 },
-  { label: 'Unmod 15m', seconds: 900 },
+const MODE_TABS: { id: SessionMode; label: string }[] = [
+  { id: 'gsl', label: 'GSL' },
+  { id: 'mod', label: 'Mod Caucus' },
+  { id: 'unmod', label: 'Unmod' },
+  { id: 'for-against', label: 'For / Against' },
+  { id: 'custom', label: 'Custom' },
 ];
 
-export default function LiveCommitteeDashboardScreen() {
+type PanelTab = 'speakers' | 'rollcall' | 'voting';
+
+function formatClock(totalSec: number): string {
+  const safe = Math.max(0, totalSec);
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+export default function LiveSessionScreen() {
+  useKeepAwake();
+
   const { preset: targetPreset, focus: targetFocus, from } =
     useLocalSearchParams<{
       preset?: string;
       focus?: string;
       from?: string;
     }>();
+
   const scheme = useColorScheme();
   const theme = Colors[scheme];
-  const reducedMotion = useReducedMotion();
   const { width } = useWindowDimensions();
+  const isLaptop = width >= 960;
 
-  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const quorumPanelY = useRef<number>(0);
-  const [highlightedPanel, setHighlightedPanel] = useState<
-    'timer' | 'quorum' | 'vote' | null
-  >(null);
+  const {
+    session,
+    undoAvailable,
+    setMode,
+    toggleRunning,
+    resetTimer,
+    undoReset,
+    addSeconds,
+    nextSpeaker,
+    setAlertsMuted,
+    configureGslTime,
+    configureModCaucus,
+    configureUnmod,
+    configureForAgainst,
+    configureCustom,
+    yieldToChair,
+    yieldToQuestions,
+    yieldToDelegate,
+    addSpeaker,
+    moveSpeaker,
+    removeSpeaker,
+    setCountryAttendance,
+    clearAttendance,
+    adjustVote,
+    recordVoteOutcome,
+    clearVotes,
+  } = useSession();
 
-  const isThreeCol = width >= 1120;
-  const isTwoCol = width >= 768 && width < 1120;
+  const [panelTab, setPanelTab] = useState<PanelTab>('speakers');
+  const [fullScreen, setFullScreen] = useState(false);
+  const [showModeConfig, setShowModeConfig] = useState(false);
+  const [showYieldPicker, setShowYieldPicker] = useState(false);
 
-  // Screen entry transition (220ms ease-out)
-  const screenOpacity = useRef(new Animated.Value(reducedMotion ? 1 : 0)).current;
-  const [initializing, setInitializing] = useState(true);
-  const [isOffline, setIsOffline] = useState(false);
+  // Mode config inputs
+  const [modTotalMin, setModTotalMin] = useState('10');
+  const [modSpeakerSec, setModSpeakerSec] = useState('60');
+  const [modTopicInput, setModTopicInput] = useState(session.modTopic);
+  const [customMin, setCustomMin] = useState('0');
+  const [customSec, setCustomSec] = useState('30');
+  const [customLabelInput, setCustomLabelInput] = useState(session.customLabel);
 
-  // Timer state
-  const [activePresetLabel, setActivePresetLabel] = useState('GSL 90s');
-  const [initialSeconds, setInitialSeconds] = useState(90);
-  const [remaining, setRemaining] = useState(90);
-  const [running, setRunning] = useState(false);
-  const [alertsMuted, setAlertsMuted] = useState(false);
+  // Country searches
+  const [speakerQuery, setSpeakerQuery] = useState('');
+  const [yieldQuery, setYieldQuery] = useState('');
+  const [rollQuery, setRollQuery] = useState('');
+  const [rollRegion, setRollRegion] = useState<'All' | UNRegion>('All');
 
-  // Speakers' List & Raise Placard state
-  const [speakers, setSpeakers] = useState<Delegation[]>(
-    SAMPLE_DELEGATIONS.slice(0, 4)
-  );
-  const [selectedToRaise, setSelectedToRaise] = useState<Delegation>(
-    SAMPLE_DELEGATIONS[4]
-  );
-  const [customCountry, setCustomCountry] = useState('');
-  const [recentlyRaisedCode, setRecentlyRaisedCode] = useState<string | null>(
-    null
-  );
-
-  // Quorum & Live Vote Tally state
-  const [presentInput, setPresentInput] = useState('30');
-  const [votesFor, setVotesFor] = useState(14);
-  const [votesAgainst, setVotesAgainst] = useState(8);
-  const [votesAbstain, setVotesAbstain] = useState(4);
-  const [voteResultStamped, setVoteResultStamped] = useState<
-    'ADOPTED' | 'REJECTED' | null
-  >(null);
-
-  const forBarAnim = useRef(new Animated.Value(0)).current;
-  const againstBarAnim = useRef(new Animated.Value(0)).current;
-  const stampScale = useRef(new Animated.Value(1)).current;
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setInitializing(false);
-      if (reducedMotion) {
-        screenOpacity.setValue(1);
-      } else {
-        Animated.timing(screenOpacity, {
-          toValue: 1,
-          duration: 220,
-          useNativeDriver: true,
-        }).start();
-      }
-    }, 80);
-
-    if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      setIsOffline(!navigator.onLine);
-      const onOnline = () => setIsOffline(false);
-      const onOffline = () => setIsOffline(true);
-      window.addEventListener('online', onOnline);
-      window.addEventListener('offline', onOffline);
-      return () => {
-        clearTimeout(timer);
-        window.removeEventListener('online', onOnline);
-        window.removeEventListener('offline', onOffline);
-      };
-    }
-    return () => clearTimeout(timer);
-  }, [reducedMotion, screenOpacity]);
-
-  useEffect(() => {
-    if (!running) return;
-    if (remaining <= 0) {
-      setRunning(false);
-      return;
-    }
-    const id = setInterval(() => {
-      setRemaining((prev) => {
-        if (prev === 16 && initialSeconds > 15) {
-          triggerTimerAlert('warning', alertsMuted);
-        }
-        if (prev <= 1) {
-          setRunning(false);
-          triggerTimerAlert('elapsed', alertsMuted);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(id);
-  }, [running, remaining, initialSeconds, alertsMuted]);
-
-  // Animate voting bars smoothly whenever tally changes
-  const substantiveTotal = votesFor + votesAgainst;
-  const forRatio = substantiveTotal > 0 ? votesFor / substantiveTotal : 0;
-  const againstRatio = substantiveTotal > 0 ? votesAgainst / substantiveTotal : 0;
-
-  useEffect(() => {
-    if (reducedMotion) {
-      forBarAnim.setValue(forRatio);
-      againstBarAnim.setValue(againstRatio);
-      return;
-    }
-    Animated.parallel([
-      Animated.timing(forBarAnim, {
-        toValue: forRatio,
-        duration: 220,
-        useNativeDriver: false,
-      }),
-      Animated.timing(againstBarAnim, {
-        toValue: againstRatio,
-        duration: 220,
-        useNativeDriver: false,
-      }),
-    ]).start();
-  }, [forRatio, againstRatio, reducedMotion, forBarAnim, againstBarAnim]);
-
-  const animateListChange = () => {
-    if (!reducedMotion && Platform.OS !== 'web') {
-      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    }
-  };
-
-  const selectPreset = (label: string, seconds: number) => {
-    setRunning(false);
-    setActivePresetLabel(label);
-    setInitialSeconds(seconds);
-    setRemaining(seconds);
-  };
-
-  const adjustSeconds = (delta: number) => {
-    setRunning(false);
-    const next = Math.max(15, initialSeconds + delta);
-    setInitialSeconds(next);
-    setRemaining(next);
-  };
-
-  const handleRaisePlacard = () => {
-    animateListChange();
-    const alreadyInList = speakers.some((d) => d.code === selectedToRaise.code);
-    if (!alreadyInList) {
-      setSpeakers((prev) => [...prev, selectedToRaise]);
-    }
-    setRecentlyRaisedCode(selectedToRaise.code);
-    setTimeout(() => setRecentlyRaisedCode(null), 900);
-
-    // Cycle next available delegation for fast repeated adds
-    const nextCandidate = SAMPLE_DELEGATIONS.find(
-      (d) =>
-        d.code !== selectedToRaise.code &&
-        !speakers.some((s) => s.code === d.code)
-    );
-    if (nextCandidate) setSelectedToRaise(nextCandidate);
-  };
-
-  const handleRaiseCustomCountry = () => {
-    const trimmed = customCountry.trim();
-    if (!trimmed) return;
-    const words = trimmed.split(/\s+/);
-    const code = (
-      words.length >= 2
-        ? `${words[0][0]}${words[1][0]}`
-        : trimmed.slice(0, 2)
-    ).toUpperCase();
-    const customDel: Delegation = {
-      code,
-      name: trimmed,
-      stripes: ['#1F5FBF', '#FFFFFF', '#101828'],
-    };
-    animateListChange();
-    setSpeakers((prev) => {
-      if (prev.some((d) => d.name.toLowerCase() === trimmed.toLowerCase())) {
-        return prev;
-      }
-      return [...prev, customDel];
-    });
-    setRecentlyRaisedCode(code);
-    setCustomCountry('');
-    setTimeout(() => setRecentlyRaisedCode(null), 900);
-  };
-
-  const handleNextSpeaker = () => {
-    if (speakers.length === 0) return;
-    animateListChange();
-    setRunning(false);
-    setRemaining(initialSeconds);
-    setSpeakers((prev) => prev.slice(1));
-  };
-
-  const moveSpeaker = (index: number, direction: -1 | 1) => {
-    const target = index + direction;
-    if (target < 0 || target >= speakers.length) return;
-    animateListChange();
-    setSpeakers((prev) => {
-      const copy = [...prev];
-      const temp = copy[index];
-      copy[index] = copy[target];
-      copy[target] = temp;
-      return copy;
-    });
-  };
-
-  const removeSpeaker = (index: number) => {
-    animateListChange();
-    setSpeakers((prev) => prev.filter((_, i) => i !== index));
-  };
-
-  const presentCount = parseInt(presentInput, 10) || 0;
-  const debateQuorum = Math.ceil(presentCount / 3);
-  const simpleMajority = Math.floor(presentCount / 2) + 1;
-  const twoThirdsMajority = Math.ceil((presentCount * 2) / 3);
-  const drSignatories = Math.max(1, Math.ceil(presentCount * 0.2));
-
-  const totalVotesCast = votesFor + votesAgainst + votesAbstain;
-  const voteCountError =
-    presentCount > 0 && totalVotesCast > presentCount
-      ? `Total votes cast (${totalVotesCast}) exceed delegations present (${presentCount}).`
-      : null;
-
-  const handleStampResult = () => {
-    if (substantiveTotal === 0) return;
-    const outcome = votesFor > votesAgainst ? 'ADOPTED' : 'REJECTED';
-    setVoteResultStamped(outcome);
-    if (!reducedMotion) {
-      stampScale.setValue(1.16);
-      Animated.spring(stampScale, {
-        toValue: 1,
-        speed: 20,
-        bounciness: 6,
-        useNativeDriver: true,
-      }).start();
-    }
-  };
-
-  const currentSpeaker = speakers[0] ?? null;
-
+  // Deep-link parameter handling
   useEffect(() => {
     if (targetPreset) {
       const secs = parseInt(targetPreset, 10);
-      const found = PRESETS.find((p) => p.seconds === secs);
-      if (found) {
-        setRunning(false);
-        setActivePresetLabel(found.label);
-        setInitialSeconds(found.seconds);
-        setRemaining(found.seconds);
-        setHighlightedPanel('timer');
-        const t = setTimeout(() => setHighlightedPanel(null), 2200);
-        return () => clearTimeout(t);
-      }
+      if (secs === 90) configureGslTime(90);
+      else if (secs === 60) configureModCaucus(600, 60, session.modTopic);
+      else if (secs === 900) configureUnmod(900, session.unmodPurpose);
     }
-    if (targetFocus === 'quorum' || targetFocus === 'vote') {
-      setHighlightedPanel(targetFocus);
-      const t1 = setTimeout(() => {
-        scrollRef.current?.scrollTo({
-          y: Math.max(0, quorumPanelY.current - 16),
-          animated: true,
-        });
-      }, 200);
-      const t2 = setTimeout(() => setHighlightedPanel(null), 2200);
-      return () => {
-        clearTimeout(t1);
-        clearTimeout(t2);
-      };
-    }
+    if (targetFocus === 'quorum') setPanelTab('rollcall');
+    if (targetFocus === 'vote') setPanelTab('voting');
   }, [targetPreset, targetFocus]);
 
+  const currentCountry = session.speakers[0]
+    ? UN_COUNTRY_BY_CODE[session.speakers[0]]
+    : null;
+
+  // Timer color states: amber at <= 15s, red at <= 5s
+  const isRed = session.speakerRemaining <= 5;
+  const isAmber = session.speakerRemaining > 5 && session.speakerRemaining <= 15;
+  const clockColor = isRed
+    ? theme.againstRed
+    : isAmber
+      ? theme.warningAmber
+      : theme.text;
+  const barColor = isRed
+    ? theme.againstRed
+    : isAmber
+      ? theme.warningAmber
+      : theme.accent;
+
+  const progressPct =
+    session.speakerInitial > 0
+      ? Math.round((session.speakerRemaining / session.speakerInitial) * 100)
+      : 0;
+
+  // Roll Call calculations across all 195 UN countries
+  const attendanceStats = useMemo(() => {
+    let present = 0;
+    let presentVoting = 0;
+    const presentCodes: string[] = [];
+    for (const c of UN_COUNTRIES) {
+      const st = session.attendance[c.code] ?? 'absent';
+      if (st === 'present') {
+        present++;
+        presentCodes.push(c.code);
+      } else if (st === 'present_voting') {
+        presentVoting++;
+        presentCodes.push(c.code);
+      }
+    }
+    const totalPresent = present + presentVoting;
+    return {
+      present,
+      presentVoting,
+      totalPresent,
+      presentCodes,
+      debateQuorum: Math.ceil(totalPresent / 3),
+      simpleMajority: totalPresent > 0 ? Math.floor(totalPresent / 2) + 1 : 0,
+      twoThirds: Math.ceil((totalPresent * 2) / 3),
+    };
+  }, [session.attendance]);
+
+  const speakerSearchMatches = useMemo(() => {
+    const q = speakerQuery.trim().toLowerCase();
+    if (!q) return [];
+    return UN_COUNTRIES.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        c.shortName.toLowerCase().includes(q) ||
+        c.code.toLowerCase() === q
+    ).slice(0, 8);
+  }, [speakerQuery]);
+
+  const yieldMatches = useMemo(() => {
+    const q = yieldQuery.trim().toLowerCase();
+    return UN_COUNTRIES.filter((c) => {
+      if (c.code === session.speakers[0]) return false;
+      if (!q) return true;
+      return (
+        c.name.toLowerCase().includes(q) ||
+        c.shortName.toLowerCase().includes(q) ||
+        c.code.toLowerCase() === q
+      );
+    }).slice(0, 6);
+  }, [yieldQuery, session.speakers]);
+
+  const filteredRollCountries = useMemo(() => {
+    const q = rollQuery.trim().toLowerCase();
+    return UN_COUNTRIES.filter((c) => {
+      if (rollRegion !== 'All' && c.region !== rollRegion) return false;
+      if (!q) return true;
+      return (
+        c.name.toLowerCase().includes(q) ||
+        c.shortName.toLowerCase().includes(q) ||
+        c.code.toLowerCase() === q
+      );
+    });
+  }, [rollQuery, rollRegion]);
+
+  const cycleAttendance = (code: string) => {
+    const cur = session.attendance[code] ?? 'absent';
+    const next: AttendanceStatus =
+      cur === 'absent'
+        ? 'present'
+        : cur === 'present'
+          ? 'present_voting'
+          : 'absent';
+    setCountryAttendance(code, next);
+  };
+
+  const applyModConfig = () => {
+    const totalMin = Math.max(1, parseInt(modTotalMin, 10) || 10);
+    const spSec = Math.max(15, parseInt(modSpeakerSec, 10) || 60);
+    configureModCaucus(totalMin * 60, spSec, modTopicInput.trim() || 'Moderated Caucus');
+    setShowModeConfig(false);
+  };
+
+  const applyCustomConfig = () => {
+    const m = Math.max(0, parseInt(customMin, 10) || 0);
+    const s = Math.max(0, parseInt(customSec, 10) || 0);
+    configureCustom(Math.max(10, m * 60 + s), customLabelInput.trim() || 'Custom Timer');
+    setShowModeConfig(false);
+  };
+
+  const modeSubtitle =
+    session.mode === 'gsl'
+      ? 'GENERAL SPEAKERS’ LIST'
+      : session.mode === 'mod'
+        ? `MOD CAUCUS · ${session.modTopic.toUpperCase()}`
+        : session.mode === 'unmod'
+          ? `UNMOD CAUCUS · ${session.unmodPurpose.toUpperCase()}`
+          : session.mode === 'for-against'
+            ? `SPEAKING ${session.forAgainstStance}`
+            : session.customLabel.toUpperCase();
+
+  const totalSubstantiveVotes = session.votesFor + session.votesAgainst;
+  const forPct =
+    totalSubstantiveVotes > 0
+      ? Math.round((session.votesFor / totalSubstantiveVotes) * 100)
+      : 0;
+  const againstPct =
+    totalSubstantiveVotes > 0
+      ? Math.round((session.votesAgainst / totalSubstantiveVotes) * 100)
+      : 0;
+
   return (
-    <View style={[styles.screen, { backgroundColor: theme.background }]}>
+    <View style={[styles.root, { backgroundColor: theme.background }]}>
       <ReturnBanner from={from} pinned />
+
       <ScrollView
-        ref={scrollRef}
-        style={styles.screen}
-        contentContainerStyle={styles.scrollContent}
+        style={styles.root}
+        contentContainerStyle={[
+          styles.scrollContent,
+          isLaptop && styles.scrollContentLaptop,
+        ]}
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
-        <Animated.View
-          style={[
-            styles.container,
-            {
-              opacity: screenOpacity,
-              paddingHorizontal: isThreeCol || isTwoCol ? 24 : 16,
-            },
-          ]}>
-        {/* Editorial Left-Aligned Header */}
-        <View style={[styles.headerRow, { borderBottomColor: theme.border }]}>
-          <View style={styles.headerText}>
-            <Text style={[styles.eyebrow, { color: theme.textSecondary }]}>
-              UNA-USA COMMITTEE FLOOR
-            </Text>
-            <Text style={[styles.pageTitle, { color: theme.text }]}>
-              Chair & Speaker Dashboard
-            </Text>
-          </View>
+        <View style={[styles.container, isLaptop && styles.containerLaptop]}>
+          {/* LEFT / TOP STAGE: TIMER & PRIMARY CONTROLS (visible without scrolling on phone!) */}
           <View
             style={[
-              styles.statusChip,
-              {
-                borderColor: isOffline ? theme.warningAmber : theme.border,
-                backgroundColor: isOffline ? theme.warningAmberBg : theme.surface,
-              },
+              styles.stagePanel,
+              isLaptop && styles.stagePanelLaptop,
+              { backgroundColor: theme.surface, borderColor: theme.border },
             ]}>
-            <View
-              style={[
-                styles.statusDot,
-                {
-                  backgroundColor: isOffline
-                    ? theme.warningAmber
-                    : theme.forGreen,
-                },
-              ]}
-            />
-            <Text
-              style={[
-                styles.statusChipText,
-                { color: isOffline ? theme.warningAmber : theme.textSecondary },
-              ]}>
-              {isOffline ? 'OFFLINE MODE' : 'LOCAL RULES READY'}
-            </Text>
-          </View>
-        </View>
-
-        {isOffline && (
-          <View style={styles.bannerSlot}>
-            <StateNotice
-              kind="offline"
-              title="Working Offline"
-              message="No internet connection detected. All UNA-USA timers, quorum formulas, and speakers' lists continue running locally."
-            />
-          </View>
-        )}
-
-        {initializing ? (
-          <StateNotice
-            kind="loading"
-            title="Preparing Committee Floor"
-            message="Loading active speakers' list and quorum thresholds."
-          />
-        ) : (
-          <View
-            style={[
-              styles.dashboardGrid,
-              (isThreeCol || isTwoCol) && styles.dashboardGridWide,
-            ]}>
-            {/* COLUMN 1: CURRENT SPEAKER & COUNTDOWN */}
-            <View
-              style={[
-                styles.panel,
-                isThreeCol && styles.colThird,
-                isTwoCol && styles.colHalf,
-                {
-                  backgroundColor: theme.surface,
-                  borderColor:
-                    highlightedPanel === 'timer' ? theme.accent : theme.border,
-                  borderWidth: highlightedPanel === 'timer' ? 2 : 1,
-                },
-              ]}>
-              <View style={styles.panelHeaderRow}>
-                <Text style={[styles.sectionTag, { color: theme.textSecondary }]}>
-                  01 / FLOOR & COUNTDOWN
-                </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => setAlertsMuted((m) => !m)}
-                  style={[
-                    styles.mutePill,
-                    {
-                      borderColor: alertsMuted ? theme.border : theme.accent,
-                      backgroundColor: alertsMuted
-                        ? theme.background
-                        : theme.accentSubtle,
-                    },
-                  ]}>
-                  <Text
+            {/* Mode Switcher Row */}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.modeRow}>
+              {MODE_TABS.map((m) => {
+                const active = session.mode === m.id;
+                return (
+                  <Pressable
+                    key={m.id}
+                    accessibilityRole="button"
+                    onPress={() => {
+                      setMode(m.id);
+                      setShowModeConfig(false);
+                      setShowYieldPicker(false);
+                    }}
                     style={[
-                      styles.mutePillText,
+                      styles.modePill,
                       {
-                        color: alertsMuted
-                          ? theme.textSecondary
-                          : theme.accent,
+                        backgroundColor: active
+                          ? theme.accent
+                          : theme.background,
+                        borderColor: active ? theme.accent : theme.border,
                       },
                     ]}>
-                    {alertsMuted ? 'ALERTS MUTED' : 'ALERTS ON (15s/0s)'}
-                  </Text>
-                </Pressable>
-              </View>
-
-              {currentSpeaker ? (
-                <CountryPlacard
-                  delegation={currentSpeaker}
-                  size="large"
-                  raised={recentlyRaisedCode === currentSpeaker.code}
-                  subtitle="CURRENT SPEAKER"
-                />
-              ) : (
-                <StateNotice
-                  kind="empty"
-                  title="Floor Is Open"
-                  message="No delegation is currently on the Speakers' List. Raise a placard to recognize the next speaker."
-                  actionLabel="Load Sample List"
-                  onAction={() => {
-                    animateListChange();
-                    setSpeakers(SAMPLE_DELEGATIONS.slice(0, 4));
-                  }}
-                />
-              )}
-
-              <TimerRing
-                remaining={remaining}
-                total={initialSeconds}
-                label={activePresetLabel}
-              />
-
-              {/* Preset Strip */}
-              <View style={styles.presetRow}>
-                {PRESETS.map((p) => {
-                  const active = activePresetLabel === p.label;
-                  return (
-                    <Pressable
-                      key={p.label}
-                      onPress={() => selectPreset(p.label, p.seconds)}
+                    <Text
                       style={[
-                        styles.presetChip,
-                        {
-                          backgroundColor: active
-                            ? theme.accentSubtle
-                            : theme.background,
-                          borderColor: active ? theme.accent : theme.border,
-                        },
+                        styles.modePillText,
+                        { color: active ? '#FFFFFF' : theme.text },
                       ]}>
-                      <Text
-                        style={[
-                          styles.presetChipText,
-                          { color: active ? theme.accent : theme.textSecondary },
-                        ]}>
-                        {p.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+                      {m.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
 
-              {/* ONE Primary Action on the Screen */}
-              <View style={styles.primaryActionWrap}>
-                <DiplomaticButton
-                  variant="primary"
-                  label={
-                    running
-                      ? 'Pause Countdown'
-                      : remaining === 0
-                        ? 'Restart Countdown'
-                        : 'Start Countdown'
-                  }
-                  onPress={() => {
-                    if (remaining === 0) setRemaining(initialSeconds);
-                    setRunning((r) => !r);
-                  }}
-                />
-              </View>
+            {/* Compact Utility Strip */}
+            <View style={styles.utilityRow}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setShowModeConfig((v) => !v)}
+                style={[
+                  styles.utilBtn,
+                  {
+                    borderColor: showModeConfig ? theme.accent : theme.border,
+                    backgroundColor: theme.background,
+                  },
+                ]}>
+                <Text style={[styles.utilBtnText, { color: theme.text }]}>
+                  {showModeConfig ? 'Close Setup' : 'Set Times'}
+                </Text>
+              </Pressable>
 
-              {/* Secondary Precision Controls */}
-              <View style={styles.secondaryRow}>
-                <DiplomaticButton
-                  label="-15s"
-                  onPress={() => adjustSeconds(-15)}
-                  disabled={initialSeconds <= 15}
-                  style={styles.flexOne}
-                />
-                <DiplomaticButton
-                  label="Reset"
-                  onPress={() => {
-                    setRunning(false);
-                    setRemaining(initialSeconds);
-                  }}
-                  style={styles.flexOne}
-                />
-                <DiplomaticButton
-                  label="+15s"
-                  onPress={() => adjustSeconds(15)}
-                  style={styles.flexOne}
-                />
-              </View>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setAlertsMuted(!session.alertsMuted)}
+                style={[
+                  styles.utilBtn,
+                  {
+                    borderColor: session.alertsMuted
+                      ? theme.border
+                      : theme.accent,
+                    backgroundColor: session.alertsMuted
+                      ? theme.background
+                      : theme.accentSubtle,
+                  },
+                ]}>
+                <Text
+                  style={[
+                    styles.utilBtnText,
+                    {
+                      color: session.alertsMuted
+                        ? theme.textSecondary
+                        : theme.accent,
+                    },
+                  ]}>
+                  {session.alertsMuted ? 'Alerts: Off' : 'Alerts: 15s / 5s'}
+                </Text>
+              </Pressable>
 
-              <DiplomaticButton
-                label="Next Speaker on List"
-                onPress={handleNextSpeaker}
-                disabled={speakers.length === 0}
-              />
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setFullScreen(true)}
+                style={[
+                  styles.utilBtn,
+                  {
+                    borderColor: theme.accent,
+                    backgroundColor: theme.accentSubtle,
+                  },
+                ]}>
+                <Text style={[styles.utilBtnText, { color: theme.accent }]}>
+                  Full Screen
+                </Text>
+              </Pressable>
             </View>
 
-            {/* COLUMN 2: SPEAKERS' LIST & RAISE PLACARD */}
-            <View
-              style={[
-                styles.panel,
-                isThreeCol && styles.colThird,
-                isTwoCol && styles.colHalf,
-                {
-                  backgroundColor: theme.surface,
-                  borderColor: theme.border,
-                },
-              ]}>
-              <View style={styles.panelHeaderRow}>
-                <Text
-                  style={[styles.sectionTag, { color: theme.textSecondary }]}>
-                  02 / SPEAKERS' LIST
-                </Text>
-                <Text style={[styles.monoCount, { color: theme.text }]}>
-                  {String(speakers.length).padStart(2, '0')} QUEUED
-                </Text>
-              </View>
-
-              {/* Raise Placard Selector */}
+            {/* Collapsible Mode Settings Drawer */}
+            {showModeConfig && (
               <View
                 style={[
-                  styles.raiseBox,
+                  styles.configBox,
                   {
                     backgroundColor: theme.background,
                     borderColor: theme.border,
                   },
                 ]}>
-                <Text
-                  style={[styles.fieldLabel, { color: theme.textSecondary }]}>
-                  ADD ANY COUNTRY TO SPEAKERS’ LIST
-                </Text>
-                <View style={styles.customCountryRow}>
-                  <TextInput
-                    value={customCountry}
-                    onChangeText={setCustomCountry}
-                    onSubmitEditing={handleRaiseCustomCountry}
-                    placeholder="Type country (e.g. Canada, South Africa)..."
-                    placeholderTextColor={theme.textSecondary}
+                {session.mode === 'gsl' && (
+                  <View style={styles.configPresetRow}>
+                    {[60, 90, 120].map((sec) => (
+                      <DiplomaticButton
+                        key={sec}
+                        label={`${sec}s GSL`}
+                        variant={
+                          session.speakerInitial === sec
+                            ? 'primary'
+                            : 'secondary'
+                        }
+                        onPress={() => {
+                          configureGslTime(sec);
+                          setShowModeConfig(false);
+                        }}
+                        style={styles.flexOne}
+                      />
+                    ))}
+                  </View>
+                )}
+
+                {session.mode === 'mod' && (
+                  <View style={styles.configStack}>
+                    <View style={styles.configRow}>
+                      <View style={styles.flexOne}>
+                        <Text
+                          style={[
+                            styles.smallLabel,
+                            { color: theme.textSecondary },
+                          ]}>
+                          TOTAL (MIN)
+                        </Text>
+                        <TextInput
+                          value={modTotalMin}
+                          onChangeText={(t) =>
+                            setModTotalMin(t.replace(/[^0-9]/g, ''))
+                          }
+                          keyboardType="number-pad"
+                          style={[
+                            styles.configInput,
+                            {
+                              backgroundColor: theme.surface,
+                              borderColor: theme.border,
+                              color: theme.text,
+                            },
+                          ]}
+                        />
+                      </View>
+                      <View style={styles.flexOne}>
+                        <Text
+                          style={[
+                            styles.smallLabel,
+                            { color: theme.textSecondary },
+                          ]}>
+                          PER SPEAKER (SEC)
+                        </Text>
+                        <TextInput
+                          value={modSpeakerSec}
+                          onChangeText={(t) =>
+                            setModSpeakerSec(t.replace(/[^0-9]/g, ''))
+                          }
+                          keyboardType="number-pad"
+                          style={[
+                            styles.configInput,
+                            {
+                              backgroundColor: theme.surface,
+                              borderColor: theme.border,
+                              color: theme.text,
+                            },
+                          ]}
+                        />
+                      </View>
+                    </View>
+                    <TextInput
+                      value={modTopicInput}
+                      onChangeText={setModTopicInput}
+                      placeholder="Moderated caucus topic..."
+                      placeholderTextColor={theme.textSecondary}
+                      style={[
+                        styles.configInput,
+                        {
+                          backgroundColor: theme.surface,
+                          borderColor: theme.border,
+                          color: theme.text,
+                        },
+                      ]}
+                    />
+                    <DiplomaticButton
+                      label="Apply Moderated Caucus"
+                      variant="primary"
+                      onPress={applyModConfig}
+                    />
+                  </View>
+                )}
+
+                {session.mode === 'unmod' && (
+                  <View style={styles.configPresetRow}>
+                    {[600, 900, 1200].map((sec) => (
+                      <DiplomaticButton
+                        key={sec}
+                        label={`${sec / 60} min`}
+                        variant={
+                          session.unmodInitial === sec ? 'primary' : 'secondary'
+                        }
+                        onPress={() => {
+                          configureUnmod(sec, session.unmodPurpose);
+                          setShowModeConfig(false);
+                        }}
+                        style={styles.flexOne}
+                      />
+                    ))}
+                  </View>
+                )}
+
+                {session.mode === 'for-against' && (
+                  <View style={styles.configPresetRow}>
+                    <DiplomaticButton
+                      label="2 For / 2 Against (60s)"
+                      onPress={() => {
+                        configureForAgainst('FOR', 2, 2, 60);
+                        setShowModeConfig(false);
+                      }}
+                      style={styles.flexOne}
+                    />
+                    <DiplomaticButton
+                      label="2 Against Only (Close Debate)"
+                      onPress={() => {
+                        configureForAgainst('AGAINST', 0, 2, 60);
+                        setShowModeConfig(false);
+                      }}
+                      style={styles.flexOne}
+                    />
+                  </View>
+                )}
+
+                {session.mode === 'custom' && (
+                  <View style={styles.configStack}>
+                    <TextInput
+                      value={customLabelInput}
+                      onChangeText={setCustomLabelInput}
+                      placeholder="Timer label (e.g. Right of Reply)"
+                      placeholderTextColor={theme.textSecondary}
+                      style={[
+                        styles.configInput,
+                        {
+                          backgroundColor: theme.surface,
+                          borderColor: theme.border,
+                          color: theme.text,
+                        },
+                      ]}
+                    />
+                    <View style={styles.configRow}>
+                      <View style={styles.flexOne}>
+                        <Text
+                          style={[
+                            styles.smallLabel,
+                            { color: theme.textSecondary },
+                          ]}>
+                          MINUTES
+                        </Text>
+                        <TextInput
+                          value={customMin}
+                          onChangeText={(t) =>
+                            setCustomMin(t.replace(/[^0-9]/g, ''))
+                          }
+                          keyboardType="number-pad"
+                          style={[
+                            styles.configInput,
+                            {
+                              backgroundColor: theme.surface,
+                              borderColor: theme.border,
+                              color: theme.text,
+                            },
+                          ]}
+                        />
+                      </View>
+                      <View style={styles.flexOne}>
+                        <Text
+                          style={[
+                            styles.smallLabel,
+                            { color: theme.textSecondary },
+                          ]}>
+                          SECONDS
+                        </Text>
+                        <TextInput
+                          value={customSec}
+                          onChangeText={(t) =>
+                            setCustomSec(t.replace(/[^0-9]/g, ''))
+                          }
+                          keyboardType="number-pad"
+                          style={[
+                            styles.configInput,
+                            {
+                              backgroundColor: theme.surface,
+                              borderColor: theme.border,
+                              color: theme.text,
+                            },
+                          ]}
+                        />
+                      </View>
+                    </View>
+                    <DiplomaticButton
+                      label="Apply Custom Timer"
+                      variant="primary"
+                      onPress={applyCustomConfig}
+                    />
+                  </View>
+                )}
+              </View>
+            )}
+
+            {/* Current Speaker Placard (shown for speaking modes) */}
+            {session.mode !== 'unmod' && (
+              <View>
+                {currentCountry ? (
+                  <CountryPlacard
+                    delegation={currentCountry}
+                    size="large"
+                    subtitle={modeSubtitle}
+                  />
+                ) : (
+                  <View
                     style={[
-                      styles.customCountryInput,
+                      styles.openFloorBanner,
                       {
-                        backgroundColor: theme.surface,
+                        backgroundColor: theme.background,
                         borderColor: theme.border,
-                        color: theme.text,
                       },
-                    ]}
+                    ]}>
+                    <Text
+                      style={[
+                        styles.smallLabel,
+                        { color: theme.textSecondary },
+                      ]}>
+                      {modeSubtitle}
+                    </Text>
+                    <Text style={[styles.openFloorText, { color: theme.text }]}>
+                      Floor is open — add a country from Speakers’ List below.
+                    </Text>
+                  </View>
+                )}
+              </View>
+            )}
+
+            {/* Moderated Caucus Dual-Timer Bar */}
+            {session.mode === 'mod' && (
+              <View
+                style={[
+                  styles.dualTimerBar,
+                  {
+                    backgroundColor: theme.background,
+                    borderColor: theme.border,
+                  },
+                ]}>
+                <View>
+                  <Text
+                    style={[styles.smallLabel, { color: theme.textSecondary }]}>
+                    TOTAL CAUCUS REMAINING
+                  </Text>
+                  <Text style={[styles.dualTimerClock, { color: theme.accent }]}>
+                    {formatClock(session.caucusRemaining)}
+                  </Text>
+                </View>
+                <View style={styles.slotsBadge}>
+                  <Text style={[styles.dualTimerClock, { color: theme.text }]}>
+                    {session.modSlotsRemaining}
+                  </Text>
+                  <Text
+                    style={[styles.smallLabel, { color: theme.textSecondary }]}>
+                    SLOTS LEFT
+                  </Text>
+                </View>
+              </View>
+            )}
+
+            {/* Speaking For / Against Stance Bar */}
+            {session.mode === 'for-against' && (
+              <View
+                style={[
+                  styles.stanceBar,
+                  {
+                    backgroundColor:
+                      session.forAgainstStance === 'FOR'
+                        ? theme.forGreenBg
+                        : theme.againstRedBg,
+                    borderColor:
+                      session.forAgainstStance === 'FOR'
+                        ? theme.forGreen
+                        : theme.againstRed,
+                  },
+                ]}>
+                <Text
+                  style={[
+                    styles.stanceTitle,
+                    {
+                      color:
+                        session.forAgainstStance === 'FOR'
+                          ? theme.forGreen
+                          : theme.againstRed,
+                    },
+                  ]}>
+                  SPEAKING {session.forAgainstStance}
+                </Text>
+                <Text
+                  style={[styles.smallLabel, { color: theme.textSecondary }]}>
+                  FOR LEFT: {session.forRemaining} · AGAINST LEFT:{' '}
+                  {session.againstRemaining}
+                </Text>
+              </View>
+            )}
+
+            {/* GIANT ROOM-READABLE COUNTDOWN */}
+            <View style={styles.clockArea}>
+              <Text
+                style={[
+                  styles.giantClock,
+                  isLaptop && styles.giantClockLaptop,
+                  { color: clockColor },
+                ]}>
+                {formatClock(session.speakerRemaining)}
+              </Text>
+              <Text
+                style={[
+                  styles.clockStatus,
+                  {
+                    color: isRed
+                      ? theme.againstRed
+                      : isAmber
+                        ? theme.warningAmber
+                        : theme.textSecondary,
+                  },
+                ]}>
+                {session.speakerRemaining === 0
+                  ? 'TIME ELAPSED'
+                  : isRed
+                    ? 'FINAL 5 SECONDS'
+                    : isAmber
+                      ? '15-SECOND WARNING'
+                      : session.running
+                        ? 'RUNNING'
+                        : 'PAUSED'}
+              </Text>
+
+              <View
+                style={[
+                  styles.progressTrack,
+                  { backgroundColor: theme.border },
+                ]}>
+                <View
+                  style={[
+                    styles.progressFill,
+                    {
+                      width: `${progressPct}%`,
+                      backgroundColor: barColor,
+                    },
+                  ]}
+                />
+              </View>
+            </View>
+
+            {/* Primary Controls (Always above the fold on Phone!) */}
+            <DiplomaticButton
+              variant="primary"
+              label={
+                session.running
+                  ? 'Pause'
+                  : session.speakerRemaining === 0
+                    ? 'Restart'
+                    : 'Start'
+              }
+              onPress={toggleRunning}
+              style={styles.bigPrimaryWrap}
+            />
+
+            <View style={styles.secondaryControlsRow}>
+              <DiplomaticButton
+                label="Reset"
+                onPress={resetTimer}
+                style={styles.flexOne}
+              />
+              <DiplomaticButton
+                label="+15s"
+                onPress={() => addSeconds(15)}
+                style={styles.flexOne}
+              />
+              <DiplomaticButton
+                label="Next Speaker →"
+                onPress={nextSpeaker}
+                disabled={
+                  session.mode === 'unmod' ||
+                  (session.speakers.length === 0 &&
+                    session.mode !== 'for-against')
+                }
+                style={styles.flexWide}
+              />
+            </View>
+
+            {/* Undo Accidental Reset Bar */}
+            {undoAvailable && (
+              <View
+                style={[
+                  styles.undoBar,
+                  {
+                    backgroundColor: theme.warningAmberBg,
+                    borderColor: theme.warningAmber,
+                  },
+                ]}>
+                <Text style={[styles.undoText, { color: theme.text }]}>
+                  Timer was reset.
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={undoReset}
+                  style={styles.undoBtn}>
+                  <Text
+                    style={[styles.undoBtnText, { color: theme.warningAmber }]}>
+                    UNDO RESET
+                  </Text>
+                </Pressable>
+              </View>
+            )}
+
+            {/* GSL Yield Bar */}
+            {session.mode === 'gsl' && (
+              <View
+                style={[styles.yieldSection, { borderTopColor: theme.border }]}>
+                <Text
+                  style={[styles.smallLabel, { color: theme.textSecondary }]}>
+                  YIELD REMAINING TIME (GSL ONLY)
+                </Text>
+                <View style={styles.yieldRow}>
+                  <DiplomaticButton
+                    label="To Chair"
+                    variant={
+                      session.yieldStatus?.type === 'chair'
+                        ? 'for'
+                        : 'secondary'
+                    }
+                    onPress={() => {
+                      setShowYieldPicker(false);
+                      yieldToChair();
+                    }}
+                    style={styles.flexOne}
                   />
                   <DiplomaticButton
-                    label="Add"
-                    onPress={handleRaiseCustomCountry}
-                    disabled={!customCountry.trim()}
+                    label="To Delegate"
+                    variant={
+                      session.yieldStatus?.type === 'delegate'
+                        ? 'for'
+                        : 'secondary'
+                    }
+                    onPress={() => setShowYieldPicker((v) => !v)}
+                    style={styles.flexOne}
+                  />
+                  <DiplomaticButton
+                    label="To Questions"
+                    variant={
+                      session.yieldStatus?.type === 'questions'
+                        ? 'for'
+                        : 'secondary'
+                    }
+                    onPress={() => {
+                      setShowYieldPicker(false);
+                      yieldToQuestions();
+                    }}
+                    style={styles.flexOne}
                   />
                 </View>
 
-                <Text
-                  style={[styles.fieldLabel, { color: theme.textSecondary }]}>
-                  OR QUICK-PICK A DELEGATION
-                </Text>
+                {session.yieldStatus && (
+                  <Text
+                    style={[styles.yieldNote, { color: theme.forGreen }]}>
+                    {session.yieldStatus.type === 'chair'
+                      ? 'Remaining time yielded to the Chair.'
+                      : session.yieldStatus.type === 'questions'
+                        ? 'Floor open to Points of Information (only answers count against time).'
+                        : `Yielded to ${UN_COUNTRY_BY_CODE[session.yieldStatus.toCode]?.name ?? session.yieldStatus.toCode} (cannot yield again).`}
+                  </Text>
+                )}
+
+                {showYieldPicker && (
+                  <View
+                    style={[
+                      styles.yieldPickerBox,
+                      {
+                        backgroundColor: theme.background,
+                        borderColor: theme.border,
+                      },
+                    ]}>
+                    <TextInput
+                      value={yieldQuery}
+                      onChangeText={setYieldQuery}
+                      placeholder="Search country to yield to..."
+                      placeholderTextColor={theme.textSecondary}
+                      style={[
+                        styles.configInput,
+                        {
+                          backgroundColor: theme.surface,
+                          borderColor: theme.border,
+                          color: theme.text,
+                        },
+                      ]}
+                    />
+                    {yieldMatches.map((c) => (
+                      <Pressable
+                        key={c.code}
+                        onPress={() => {
+                          yieldToDelegate(c.code);
+                          setShowYieldPicker(false);
+                          setYieldQuery('');
+                        }}
+                        style={[
+                          styles.searchResultRow,
+                          { borderTopColor: theme.border },
+                        ]}>
+                        <FlagSvg code={c.code} height={18} />
+                        <Text style={[styles.bodyText, { color: theme.text }]}>
+                          {c.name}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                )}
+              </View>
+            )}
+          </View>
+
+          {/* RIGHT / BOTTOM PANEL: SPEAKERS' LIST · ROLL CALL (195) · VOTING */}
+          <View
+            style={[
+              styles.sidePanel,
+              isLaptop && styles.sidePanelLaptop,
+              { backgroundColor: theme.surface, borderColor: theme.border },
+            ]}>
+            <View
+              style={[
+                styles.subTabBar,
+                { backgroundColor: theme.background, borderColor: theme.border },
+              ]}>
+              {(
+                [
+                  { id: 'speakers', label: `Speakers (${session.speakers.length})` },
+                  {
+                    id: 'rollcall',
+                    label: `Roll Call (${attendanceStats.totalPresent}/195)`,
+                  },
+                  { id: 'voting', label: 'Voting' },
+                ] as { id: PanelTab; label: string }[]
+              ).map((t) => {
+                const active = panelTab === t.id;
+                return (
+                  <Pressable
+                    key={t.id}
+                    accessibilityRole="button"
+                    onPress={() => setPanelTab(t.id)}
+                    style={[
+                      styles.subTabBtn,
+                      active && { backgroundColor: theme.accent },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.subTabText,
+                        { color: active ? '#FFFFFF' : theme.text },
+                      ]}
+                      numberOfLines={1}>
+                      {t.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            {/* SUB-TAB 1: SPEAKERS' LIST */}
+            {panelTab === 'speakers' && (
+              <View style={styles.tabBody}>
+                <TextInput
+                  value={speakerQuery}
+                  onChangeText={setSpeakerQuery}
+                  placeholder="Search any of 195 UN countries to add..."
+                  placeholderTextColor={theme.textSecondary}
+                  style={[
+                    styles.searchInput,
+                    {
+                      backgroundColor: theme.background,
+                      borderColor: theme.border,
+                      color: theme.text,
+                    },
+                  ]}
+                />
+
+                {speakerSearchMatches.length > 0 && (
+                  <View
+                    style={[
+                      styles.dropdownBox,
+                      {
+                        backgroundColor: theme.background,
+                        borderColor: theme.accent,
+                      },
+                    ]}>
+                    {speakerSearchMatches.map((c, idx) => (
+                      <Pressable
+                        key={c.code}
+                        accessibilityRole="button"
+                        onPress={() => {
+                          addSpeaker(c.code);
+                          setSpeakerQuery('');
+                        }}
+                        style={[
+                          styles.searchResultRow,
+                          idx > 0 && {
+                            borderTopWidth: 1,
+                            borderTopColor: theme.border,
+                          },
+                        ]}>
+                        <FlagSvg code={c.code} height={20} />
+                        <View style={styles.flexOne}>
+                          <Text
+                            style={[styles.bodyText, { color: theme.text }]}>
+                            {c.name}
+                          </Text>
+                          {c.isObserver && (
+                            <Text
+                              style={[
+                                styles.observerMini,
+                                { color: theme.warningAmber },
+                              ]}>
+                              OBSERVER STATE
+                            </Text>
+                          )}
+                        </View>
+                        <Text
+                          style={[styles.addTag, { color: theme.accent }]}>
+                          + Add
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                )}
+
+                {session.speakers.length === 0 ? (
+                  <StateNotice
+                    kind="empty"
+                    title="Speakers’ List Is Empty"
+                    message="Search any of the 195 UN countries above to add speakers to the floor."
+                  />
+                ) : (
+                  <View
+                    style={[styles.listTable, { borderColor: theme.border }]}>
+                    {session.speakers.map((code, idx) => {
+                      const c = UN_COUNTRY_BY_CODE[code];
+                      if (!c) return null;
+                      const isFirst = idx === 0;
+                      return (
+                        <View
+                          key={code}
+                          style={[
+                            styles.speakerRow,
+                            idx > 0 && {
+                              borderTopWidth: 1,
+                              borderTopColor: theme.border,
+                            },
+                            isFirst && { backgroundColor: theme.accentSubtle },
+                          ]}>
+                          <Text
+                            style={[
+                              styles.orderNum,
+                              {
+                                color: isFirst
+                                  ? theme.accent
+                                  : theme.textSecondary,
+                              },
+                            ]}>
+                            {String(idx + 1).padStart(2, '0')}
+                          </Text>
+                          <FlagSvg code={c.code} height={20} />
+                          <View style={styles.flexOne}>
+                            <Text
+                              style={[styles.speakerName, { color: theme.text }]}
+                              numberOfLines={1}>
+                              {c.name}
+                            </Text>
+                            {c.isObserver && (
+                              <Text
+                                style={[
+                                  styles.observerMini,
+                                  { color: theme.warningAmber },
+                                ]}>
+                                OBSERVER STATE
+                              </Text>
+                            )}
+                          </View>
+                          <View style={styles.rowBtns}>
+                            <Pressable
+                              accessibilityLabel={`Move ${c.name} up`}
+                              disabled={idx === 0}
+                              onPress={() => moveSpeaker(idx, -1)}
+                              style={[
+                                styles.miniIconBtn,
+                                {
+                                  borderColor: theme.border,
+                                  opacity: idx === 0 ? 0.35 : 1,
+                                },
+                              ]}>
+                              <Text
+                                style={[
+                                  styles.miniIconText,
+                                  { color: theme.text },
+                                ]}>
+                                ↑
+                              </Text>
+                            </Pressable>
+                            <Pressable
+                              accessibilityLabel={`Move ${c.name} down`}
+                              disabled={idx === session.speakers.length - 1}
+                              onPress={() => moveSpeaker(idx, 1)}
+                              style={[
+                                styles.miniIconBtn,
+                                {
+                                  borderColor: theme.border,
+                                  opacity:
+                                    idx === session.speakers.length - 1
+                                      ? 0.35
+                                      : 1,
+                                },
+                              ]}>
+                              <Text
+                                style={[
+                                  styles.miniIconText,
+                                  { color: theme.text },
+                                ]}>
+                                ↓
+                              </Text>
+                            </Pressable>
+                            <Pressable
+                              accessibilityLabel={`Remove ${c.name}`}
+                              onPress={() => removeSpeaker(idx)}
+                              style={[
+                                styles.miniIconBtn,
+                                { borderColor: theme.border },
+                              ]}>
+                              <Text
+                                style={[
+                                  styles.miniIconText,
+                                  { color: theme.againstRed },
+                                ]}>
+                                ×
+                              </Text>
+                            </Pressable>
+                          </View>
+                        </View>
+                      );
+                    })}
+                  </View>
+                )}
+              </View>
+            )}
+
+            {/* SUB-TAB 2: ROLL CALL (ALL 193 MEMBERS + 2 OBSERVERS = 195) */}
+            {panelTab === 'rollcall' && (
+              <View style={styles.tabBody}>
+                <View style={styles.quorumSummaryRow}>
+                  <View
+                    style={[
+                      styles.qTile,
+                      {
+                        backgroundColor: theme.background,
+                        borderColor: theme.border,
+                      },
+                    ]}>
+                    <Text style={[styles.qNum, { color: theme.accent }]}>
+                      {attendanceStats.totalPresent}
+                    </Text>
+                    <Text
+                      style={[styles.qLabel, { color: theme.textSecondary }]}>
+                      Present
+                    </Text>
+                  </View>
+                  <View
+                    style={[
+                      styles.qTile,
+                      {
+                        backgroundColor: theme.background,
+                        borderColor: theme.border,
+                      },
+                    ]}>
+                    <Text style={[styles.qNum, { color: theme.text }]}>
+                      {attendanceStats.simpleMajority}
+                    </Text>
+                    <Text
+                      style={[styles.qLabel, { color: theme.textSecondary }]}>
+                      50% + 1
+                    </Text>
+                  </View>
+                  <View
+                    style={[
+                      styles.qTile,
+                      {
+                        backgroundColor: theme.background,
+                        borderColor: theme.border,
+                      },
+                    ]}>
+                    <Text style={[styles.qNum, { color: theme.text }]}>
+                      {attendanceStats.twoThirds}
+                    </Text>
+                    <Text
+                      style={[styles.qLabel, { color: theme.textSecondary }]}>
+                      2/3 Maj.
+                    </Text>
+                  </View>
+                </View>
+
+                <TextInput
+                  value={rollQuery}
+                  onChangeText={setRollQuery}
+                  placeholder="Search 193 UN members + 2 observers..."
+                  placeholderTextColor={theme.textSecondary}
+                  style={[
+                    styles.searchInput,
+                    {
+                      backgroundColor: theme.background,
+                      borderColor: theme.border,
+                      color: theme.text,
+                    },
+                  ]}
+                />
+
                 <ScrollView
                   horizontal
                   showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.countryPickerRow}>
-                  {SAMPLE_DELEGATIONS.map((del) => {
-                    const selected = selectedToRaise.code === del.code;
+                  contentContainerStyle={styles.regionRow}>
+                  {UN_REGIONS.map((reg) => {
+                    const active = rollRegion === reg;
                     return (
                       <Pressable
-                        key={del.code}
-                        onPress={() => setSelectedToRaise(del)}
+                        key={reg}
+                        accessibilityRole="button"
+                        onPress={() => setRollRegion(reg)}
                         style={[
-                          styles.countryPill,
+                          styles.regionChip,
                           {
-                            backgroundColor: selected
-                              ? theme.accentSubtle
-                              : theme.surface,
-                            borderColor: selected ? theme.accent : theme.border,
+                            backgroundColor: active
+                              ? theme.accent
+                              : theme.background,
+                            borderColor: active ? theme.accent : theme.border,
                           },
                         ]}>
                         <Text
                           style={[
-                            styles.countryPillCode,
-                            {
-                              color: selected
-                                ? theme.accent
-                                : theme.textSecondary,
-                            },
+                            styles.regionChipText,
+                            { color: active ? '#FFFFFF' : theme.text },
                           ]}>
-                          {del.code}
-                        </Text>
-                        <Text
-                          style={[
-                            styles.countryPillName,
-                            { color: theme.text },
-                          ]}>
-                          {del.shortName ?? del.name}
+                          {reg}
                         </Text>
                       </Pressable>
                     );
                   })}
                 </ScrollView>
 
-                <DiplomaticButton
-                  label={`Raise Placard — ${selectedToRaise.name}`}
-                  onPress={handleRaisePlacard}
-                />
-              </View>
+                <View style={styles.rollActionsRow}>
+                  <Text
+                    style={[styles.smallLabel, { color: theme.textSecondary }]}>
+                    SHOWING {filteredRollCountries.length} OF 195 · TAP TO CYCLE
+                  </Text>
+                  <Pressable onPress={clearAttendance}>
+                    <Text
+                      style={[
+                        styles.smallLabel,
+                        { color: theme.againstRed },
+                      ]}>
+                      CLEAR ALL
+                    </Text>
+                  </Pressable>
+                </View>
 
-              {/* Dense Hairline Table of Queued Speakers */}
-              {speakers.length === 0 ? (
-                <StateNotice
-                  kind="empty"
-                  title="Speakers' List Exhausted"
-                  message="Under UNA-USA procedure, if no delegations remain on the GSL, debate automatically closes and moves to Voting Procedure."
-                  actionLabel="Restore Default List"
-                  onAction={() => {
-                    animateListChange();
-                    setSpeakers(SAMPLE_DELEGATIONS.slice(0, 4));
-                  }}
-                />
-              ) : (
                 <View
-                  style={[
-                    styles.listTable,
-                    { borderColor: theme.border },
-                  ]}>
-                  {speakers.map((del, idx) => {
-                    const isFirst = idx === 0;
-                    const isRaised = recentlyRaisedCode === del.code;
+                  style={[styles.listTable, { borderColor: theme.border }]}>
+                  {filteredRollCountries.slice(0, 60).map((c, idx) => {
+                    const st = session.attendance[c.code] ?? 'absent';
+                    const badgeLabel =
+                      st === 'present_voting'
+                        ? 'P&V'
+                        : st === 'present'
+                          ? 'Present'
+                          : 'Absent';
+                    const badgeColor =
+                      st === 'present_voting'
+                        ? theme.accent
+                        : st === 'present'
+                          ? theme.forGreen
+                          : theme.textSecondary;
+                    const badgeBg =
+                      st === 'present_voting'
+                        ? theme.accentSubtle
+                        : st === 'present'
+                          ? theme.forGreenBg
+                          : theme.background;
                     return (
-                      <View
-                        key={del.code}
+                      <Pressable
+                        key={c.code}
+                        accessibilityRole="button"
+                        onPress={() => cycleAttendance(c.code)}
                         style={[
-                          styles.speakerRow,
+                          styles.rollRow,
                           idx > 0 && {
                             borderTopWidth: 1,
                             borderTopColor: theme.border,
                           },
-                          isFirst && { backgroundColor: theme.accentSubtle },
                         ]}>
-                        <Text
-                          style={[
-                            styles.orderIndex,
-                            {
-                              color: isFirst
-                                ? theme.accent
-                                : theme.textSecondary,
-                            },
-                          ]}>
-                          {String(idx + 1).padStart(2, '0')}
-                        </Text>
-
-                        <View style={styles.speakerPlacardCell}>
-                          <CountryPlacard
-                            delegation={del}
-                            size="compact"
-                            raised={isRaised}
-                            subtitle={isFirst ? 'ON FLOOR' : 'UP NEXT'}
-                            style={styles.borderlessPlacard}
-                          />
-                        </View>
-
-                        <View style={styles.rowActions}>
-                          <Pressable
-                            accessibilityLabel={`Move ${del.name} up`}
-                            disabled={idx === 0}
-                            onPress={() => moveSpeaker(idx, -1)}
-                            style={[
-                              styles.iconBtn,
-                              {
-                                borderColor: theme.border,
-                                opacity: idx === 0 ? 0.35 : 1,
-                              },
-                            ]}>
-                            <Text style={[styles.iconBtnText, { color: theme.text }]}>
-                              ↑
-                            </Text>
-                          </Pressable>
-                          <Pressable
-                            accessibilityLabel={`Move ${del.name} down`}
-                            disabled={idx === speakers.length - 1}
-                            onPress={() => moveSpeaker(idx, 1)}
-                            style={[
-                              styles.iconBtn,
-                              {
-                                borderColor: theme.border,
-                                opacity: idx === speakers.length - 1 ? 0.35 : 1,
-                              },
-                            ]}>
-                            <Text style={[styles.iconBtnText, { color: theme.text }]}>
-                              ↓
-                            </Text>
-                          </Pressable>
-                          <Pressable
-                            accessibilityLabel={`Remove ${del.name}`}
-                            onPress={() => removeSpeaker(idx)}
-                            style={[
-                              styles.iconBtn,
-                              { borderColor: theme.border },
-                            ]}>
+                        <FlagSvg code={c.code} height={20} />
+                        <View style={styles.flexOne}>
+                          <Text
+                            style={[styles.speakerName, { color: theme.text }]}
+                            numberOfLines={1}>
+                            {c.name}
+                          </Text>
+                          {c.isObserver && (
                             <Text
                               style={[
-                                styles.iconBtnText,
-                                { color: theme.againstRed },
+                                styles.observerMini,
+                                { color: theme.warningAmber },
                               ]}>
-                              ×
+                              OBSERVER STATE
                             </Text>
-                          </Pressable>
+                          )}
                         </View>
-                      </View>
+                        <View
+                          style={[
+                            styles.attBadge,
+                            {
+                              backgroundColor: badgeBg,
+                              borderColor: badgeColor,
+                            },
+                          ]}>
+                          <Text
+                            style={[styles.attBadgeText, { color: badgeColor }]}>
+                            {badgeLabel}
+                          </Text>
+                        </View>
+                      </Pressable>
                     );
                   })}
                 </View>
-              )}
-            </View>
 
-            {/* COLUMN 3: QUORUM TABLE & LIVE VOTE TALLY */}
-            <View
-              onLayout={(e) => {
-                quorumPanelY.current = e.nativeEvent.layout.y;
-              }}
-              style={[
-                styles.panel,
-                isThreeCol && styles.colThird,
-                isTwoCol && styles.colFull,
-                {
-                  backgroundColor: theme.surface,
-                  borderColor:
-                    highlightedPanel === 'quorum' || highlightedPanel === 'vote'
-                      ? theme.accent
-                      : theme.border,
-                  borderWidth:
-                    highlightedPanel === 'quorum' || highlightedPanel === 'vote'
-                      ? 2
-                      : 1,
-                },
-              ]}>
-              <Text style={[styles.sectionTag, { color: theme.textSecondary }]}>
-                03 / QUORUM & VOTE TALLY
-              </Text>
-
-              {/* Delegations Present Input */}
-              <View style={styles.quorumInputRow}>
-                <View style={styles.flexOne}>
+                {filteredRollCountries.length > 60 && (
                   <Text
-                    style={[styles.fieldLabel, { color: theme.textSecondary }]}>
-                    DELEGATIONS PRESENT
+                    style={[styles.smallLabel, { color: theme.textSecondary }]}>
+                    Showing first 60 matches — type a country name or pick a
+                    region to narrow down all 195 states.
                   </Text>
-                  <Text style={[styles.bodyText, { color: theme.textSecondary }]}>
-                    Roll call count for quorum
-                  </Text>
-                </View>
-                <TextInput
-                  value={presentInput}
-                  onChangeText={(t) => {
-                    setPresentInput(t.replace(/[^0-9]/g, ''));
-                    setVoteResultStamped(null);
-                  }}
-                  keyboardType="number-pad"
-                  accessibilityLabel="Delegations present"
-                  style={[
-                    styles.monoInput,
+                )}
+
+                <DeepLinkList
+                  links={[
                     {
-                      backgroundColor: theme.background,
-                      borderColor:
-                        presentCount === 0 ? theme.againstRed : theme.border,
-                      color: theme.text,
+                      label: 'See Quorum Thresholds rule',
+                      href: '/rules?item=quorum&from=Session',
                     },
                   ]}
                 />
               </View>
+            )}
 
-              {presentCount === 0 ? (
-                <StateNotice
-                  kind="error"
-                  title="Quorum Count Required"
-                  message="Enter at least 1 present delegation to compute UNA-USA majorities."
-                />
-              ) : (
-                <View style={[styles.dataTable, { borderColor: theme.border }]}>
+            {/* SUB-TAB 3: VOTING & QUORUM */}
+            {panelTab === 'voting' && (
+              <View style={styles.tabBody}>
+                <View style={[styles.listTable, { borderColor: theme.border }]}>
                   {[
-                    { label: 'Simple Majority (50% + 1)', value: simpleMajority },
-                    { label: 'Two-Thirds Majority (2/3)', value: twoThirdsMajority },
-                    { label: 'Debate Quorum (1/3)', value: debateQuorum },
-                    { label: 'Draft Res. Signatories (20%)', value: drSignatories },
-                  ].map((row, idx) => (
+                    {
+                      label: 'Present Delegations (from Roll Call)',
+                      val: attendanceStats.totalPresent,
+                    },
+                    {
+                      label: 'Simple Majority (50% + 1)',
+                      val: attendanceStats.simpleMajority,
+                    },
+                    {
+                      label: 'Two-Thirds Majority (2/3)',
+                      val: attendanceStats.twoThirds,
+                    },
+                    {
+                      label: 'Debate Quorum (1/3)',
+                      val: attendanceStats.debateQuorum,
+                    },
+                  ].map((r, i) => (
                     <View
-                      key={row.label}
+                      key={r.label}
                       style={[
                         styles.tableRow,
-                        idx > 0 && {
+                        i > 0 && {
                           borderTopWidth: 1,
                           borderTopColor: theme.border,
                         },
                       ]}>
-                      <Text style={[styles.tableLabel, { color: theme.text }]}>
-                        {row.label}
+                      <Text style={[styles.bodyText, { color: theme.text }]}>
+                        {r.label}
                       </Text>
-                      <Text style={[styles.tableValue, { color: theme.text }]}>
-                        {row.value}
+                      <Text style={[styles.tableVal, { color: theme.text }]}>
+                        {r.val}
                       </Text>
                     </View>
                   ))}
                 </View>
-              )}
 
-              <DeepLinkList
-                links={[
-                  {
-                    label: 'See Quorum Thresholds rule',
-                    href: '/rules?item=quorum&from=Timer',
-                  },
-                ]}
-              />
-
-              {/* Live Substantive Vote Tally */}
-              <View
-                style={[
-                  styles.voteSection,
-                  { borderTopColor: theme.border },
-                ]}>
-                <View style={styles.panelHeaderRow}>
-                  <Text
-                    style={[styles.fieldLabel, { color: theme.textSecondary }]}>
-                    SUBSTANTIVE VOTE TALLY
-                  </Text>
-                  <Text
-                    style={[styles.monoCount, { color: theme.textSecondary }]}>
-                    {totalVotesCast} CAST
-                  </Text>
-                </View>
-
-                {voteCountError ? (
-                  <StateNotice
-                    kind="error"
-                    title="Vote Count Mismatch"
-                    message={voteCountError}
-                  />
-                ) : null}
-
-                {/* Animated For / Against Progress Bars */}
-                <View style={styles.barsWrap}>
+                {/* For / Against Bars */}
+                <View style={styles.barsBlock}>
                   <View style={styles.barHeader}>
-                    <Text style={[styles.barLabel, { color: theme.forGreen }]}>
-                      FOR
+                    <Text
+                      style={[styles.smallLabel, { color: theme.forGreen }]}>
+                      FOR ({session.votesFor})
                     </Text>
-                    <Text style={[styles.barMono, { color: theme.forGreen }]}>
-                      {votesFor}
+                    <Text
+                      style={[styles.smallLabel, { color: theme.forGreen }]}>
+                      {forPct}%
                     </Text>
                   </View>
                   <View
@@ -905,15 +1403,12 @@ export default function LiveCommitteeDashboardScreen() {
                       styles.voteTrack,
                       { backgroundColor: theme.forGreenBg },
                     ]}>
-                    <Animated.View
+                    <View
                       style={[
                         styles.voteFill,
                         {
+                          width: `${forPct}%`,
                           backgroundColor: theme.forGreen,
-                          width: forBarAnim.interpolate({
-                            inputRange: [0, 1],
-                            outputRange: ['0%', '100%'],
-                          }),
                         },
                       ]}
                     />
@@ -921,11 +1416,12 @@ export default function LiveCommitteeDashboardScreen() {
 
                   <View style={styles.barHeader}>
                     <Text
-                      style={[styles.barLabel, { color: theme.againstRed }]}>
-                      AGAINST
+                      style={[styles.smallLabel, { color: theme.againstRed }]}>
+                      AGAINST ({session.votesAgainst})
                     </Text>
-                    <Text style={[styles.barMono, { color: theme.againstRed }]}>
-                      {votesAgainst}
+                    <Text
+                      style={[styles.smallLabel, { color: theme.againstRed }]}>
+                      {againstPct}%
                     </Text>
                   </View>
                   <View
@@ -933,389 +1429,465 @@ export default function LiveCommitteeDashboardScreen() {
                       styles.voteTrack,
                       { backgroundColor: theme.againstRedBg },
                     ]}>
-                    <Animated.View
+                    <View
                       style={[
                         styles.voteFill,
                         {
+                          width: `${againstPct}%`,
                           backgroundColor: theme.againstRed,
-                          width: againstBarAnim.interpolate({
-                            inputRange: [0, 1],
-                            outputRange: ['0%', '100%'],
-                          }),
                         },
                       ]}
                     />
                   </View>
                 </View>
 
-                {/* Stepper Row */}
-                <View style={styles.voteSteppers}>
-                  <View style={styles.stepperCol}>
-                    <Text style={[styles.stepperTitle, { color: theme.forGreen }]}>
-                      For
-                    </Text>
-                    <View style={styles.stepperBtns}>
-                      <Pressable
-                        disabled={votesFor === 0}
-                        onPress={() => {
-                          setVotesFor((v) => Math.max(0, v - 1));
-                          setVoteResultStamped(null);
-                        }}
-                        style={[
-                          styles.stepBtn,
-                          {
-                            borderColor: theme.border,
-                            opacity: votesFor === 0 ? 0.4 : 1,
-                          },
-                        ]}>
-                        <Text style={[styles.stepBtnText, { color: theme.text }]}>
-                          −
-                        </Text>
-                      </Pressable>
-                      <Pressable
-                        onPress={() => {
-                          setVotesFor((v) => v + 1);
-                          setVoteResultStamped(null);
-                        }}
-                        style={[
-                          styles.stepBtn,
-                          { borderColor: theme.forGreen },
-                        ]}>
-                        <Text
-                          style={[
-                            styles.stepBtnText,
-                            { color: theme.forGreen },
-                          ]}>
-                          +
-                        </Text>
-                      </Pressable>
-                    </View>
-                  </View>
-
-                  <View style={styles.stepperCol}>
-                    <Text
-                      style={[styles.stepperTitle, { color: theme.againstRed }]}>
-                      Against
-                    </Text>
-                    <View style={styles.stepperBtns}>
-                      <Pressable
-                        disabled={votesAgainst === 0}
-                        onPress={() => {
-                          setVotesAgainst((v) => Math.max(0, v - 1));
-                          setVoteResultStamped(null);
-                        }}
-                        style={[
-                          styles.stepBtn,
-                          {
-                            borderColor: theme.border,
-                            opacity: votesAgainst === 0 ? 0.4 : 1,
-                          },
-                        ]}>
-                        <Text style={[styles.stepBtnText, { color: theme.text }]}>
-                          −
-                        </Text>
-                      </Pressable>
-                      <Pressable
-                        onPress={() => {
-                          setVotesAgainst((v) => v + 1);
-                          setVoteResultStamped(null);
-                        }}
-                        style={[
-                          styles.stepBtn,
-                          { borderColor: theme.againstRed },
-                        ]}>
-                        <Text
-                          style={[
-                            styles.stepBtnText,
-                            { color: theme.againstRed },
-                          ]}>
-                          +
-                        </Text>
-                      </Pressable>
-                    </View>
-                  </View>
-
-                  <View style={styles.stepperCol}>
-                    <Text
-                      style={[
-                        styles.stepperTitle,
-                        { color: theme.textSecondary },
-                      ]}>
-                      Abstain ({votesAbstain})
-                    </Text>
-                    <View style={styles.stepperBtns}>
-                      <Pressable
-                        disabled={votesAbstain === 0}
-                        onPress={() => {
-                          setVotesAbstain((v) => Math.max(0, v - 1));
-                          setVoteResultStamped(null);
-                        }}
-                        style={[
-                          styles.stepBtn,
-                          {
-                            borderColor: theme.border,
-                            opacity: votesAbstain === 0 ? 0.4 : 1,
-                          },
-                        ]}>
-                        <Text style={[styles.stepBtnText, { color: theme.text }]}>
-                          −
-                        </Text>
-                      </Pressable>
-                      <Pressable
-                        onPress={() => {
-                          setVotesAbstain((v) => v + 1);
-                          setVoteResultStamped(null);
-                        }}
-                        style={[
-                          styles.stepBtn,
-                          { borderColor: theme.border },
-                        ]}>
-                        <Text style={[styles.stepBtnText, { color: theme.text }]}>
-                          +
-                        </Text>
-                      </Pressable>
-                    </View>
-                  </View>
-                </View>
-
-                <View style={styles.voteActionsRow}>
+                <View style={styles.voteSteppersRow}>
                   <DiplomaticButton
-                    label="Record Outcome"
-                    onPress={handleStampResult}
-                    disabled={substantiveTotal === 0 || Boolean(voteCountError)}
+                    label={`+ For (${session.votesFor})`}
+                    variant="for"
+                    onPress={() => adjustVote('for', 1)}
                     style={styles.flexOne}
                   />
                   <DiplomaticButton
-                    label="Clear"
-                    onPress={() => {
-                      setVotesFor(0);
-                      setVotesAgainst(0);
-                      setVotesAbstain(0);
-                      setVoteResultStamped(null);
-                    }}
+                    label={`+ Against (${session.votesAgainst})`}
+                    variant="against"
+                    onPress={() => adjustVote('against', 1)}
+                    style={styles.flexOne}
+                  />
+                  <DiplomaticButton
+                    label={`+ Abstain (${session.votesAbstain})`}
+                    onPress={() => adjustVote('abstain', 1)}
+                    style={styles.flexOne}
                   />
                 </View>
 
-                {voteResultStamped && (
-                  <Animated.View
+                <View style={styles.secondaryControlsRow}>
+                  <DiplomaticButton
+                    label="Record Outcome"
+                    variant="primary"
+                    disabled={totalSubstantiveVotes === 0}
+                    onPress={recordVoteOutcome}
+                    style={styles.flexWide}
+                  />
+                  <DiplomaticButton
+                    label="Clear"
+                    onPress={clearVotes}
+                    style={styles.flexOne}
+                  />
+                </View>
+
+                {session.voteResult && (
+                  <View
                     style={[
                       styles.resultStamp,
                       {
-                        transform: [{ scale: stampScale }],
                         borderColor:
-                          voteResultStamped === 'ADOPTED'
+                          session.voteResult === 'ADOPTED'
                             ? theme.forGreen
                             : theme.againstRed,
                         backgroundColor:
-                          voteResultStamped === 'ADOPTED'
+                          session.voteResult === 'ADOPTED'
                             ? theme.forGreenBg
                             : theme.againstRedBg,
                       },
                     ]}>
                     <Text
                       style={[
-                        styles.resultStampTitle,
+                        styles.resultTitle,
                         {
                           color:
-                            voteResultStamped === 'ADOPTED'
+                            session.voteResult === 'ADOPTED'
                               ? theme.forGreen
                               : theme.againstRed,
                         },
                       ]}>
-                      {voteResultStamped}
+                      {session.voteResult}
                     </Text>
                     <Text
-                      style={[
-                        styles.resultStampMeta,
-                        { color: theme.textSecondary },
-                      ]}>
-                      {votesFor} For · {votesAgainst} Against · {votesAbstain}{' '}
-                      Abstaining (Abstentions excluded from majority)
+                      style={[styles.bodyText, { color: theme.textSecondary }]}>
+                      {session.votesFor} For · {session.votesAgainst} Against ·{' '}
+                      {session.votesAbstain} Abstaining
                     </Text>
-                  </Animated.View>
+                  </View>
                 )}
 
                 <DeepLinkList
                   links={[
                     {
                       label: 'See Procedural vs. Substantive Votes rule',
-                      href: '/rules?item=procedural-vs-substantive&from=Timer',
+                      href: '/rules?item=procedural-vs-substantive&from=Session',
                     },
                   ]}
                 />
               </View>
+            )}
+          </View>
+        </View>
+      </ScrollView>
+
+      {/* FULL-SCREEN PROJECTOR MODAL */}
+      <Modal
+        visible={fullScreen}
+        animationType="fade"
+        onRequestClose={() => setFullScreen(false)}>
+        <View
+          style={[
+            styles.projectorScreen,
+            { backgroundColor: theme.background },
+          ]}>
+          <View style={styles.projectorHeader}>
+            <Text style={[styles.smallLabel, { color: theme.textSecondary }]}>
+              {modeSubtitle}
+            </Text>
+            <DiplomaticButton
+              label="Exit Full Screen"
+              onPress={() => setFullScreen(false)}
+            />
+          </View>
+
+          <View style={styles.projectorCenter}>
+            {currentCountry && session.mode !== 'unmod' && (
+              <View style={styles.projectorPlacardWrap}>
+                <CountryPlacard delegation={currentCountry} size="projector" />
+              </View>
+            )}
+
+            <Text style={[styles.projectorClock, { color: clockColor }]}>
+              {formatClock(session.speakerRemaining)}
+            </Text>
+
+            {session.mode === 'mod' && (
+              <Text
+                style={[styles.projectorSubClock, { color: theme.accent }]}>
+                Caucus Total: {formatClock(session.caucusRemaining)} ·{' '}
+                {session.modSlotsRemaining} slots remaining
+              </Text>
+            )}
+
+            <View
+              style={[
+                styles.projectorTrack,
+                { backgroundColor: theme.border },
+              ]}>
+              <View
+                style={[
+                  styles.progressFill,
+                  { width: `${progressPct}%`, backgroundColor: barColor },
+                ]}
+              />
             </View>
           </View>
-        )}
-      </Animated.View>
-      </ScrollView>
+
+          <View style={styles.projectorFooter}>
+            <DiplomaticButton
+              variant="primary"
+              label={session.running ? 'Pause' : 'Start'}
+              onPress={toggleRunning}
+              style={styles.flexOne}
+            />
+            <DiplomaticButton
+              label="+15s"
+              onPress={() => addSeconds(15)}
+              style={styles.flexOne}
+            />
+            <DiplomaticButton
+              label="Next Speaker →"
+              onPress={nextSpeaker}
+              disabled={session.mode === 'unmod'}
+              style={styles.flexOne}
+            />
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
+  root: { flex: 1 },
   scrollContent: {
-    paddingVertical: 24,
-    paddingBottom: 48,
+    padding: 12,
+    paddingBottom: 40,
+  },
+  scrollContentLaptop: {
+    padding: 24,
   },
   container: {
     width: '100%',
     maxWidth: 1320,
     alignSelf: 'center',
-  },
-  headerRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    alignItems: 'flex-end',
-    paddingBottom: 16,
-    marginBottom: 24,
-    borderBottomWidth: 1,
-    gap: 12,
-  },
-  headerText: {
-    flexShrink: 1,
-  },
-  eyebrow: {
-    fontFamily: FontFamily.mono,
-    fontSize: TypeScale.caption,
-    fontWeight: '600',
-    letterSpacing: 0.8,
-    marginBottom: 4,
-  },
-  pageTitle: {
-    fontFamily: FontFamily.heading,
-    fontSize: TypeScale.title,
-    fontWeight: '600',
-  },
-  statusChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    borderWidth: 1,
-    borderRadius: Radius,
-    paddingHorizontal: 12,
-    minHeight: 44,
-  },
-  statusDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  statusChipText: {
-    fontFamily: FontFamily.mono,
-    fontSize: TypeScale.caption,
-    fontWeight: '600',
-  },
-  bannerSlot: {
-    marginBottom: 16,
-  },
-  dashboardGrid: {
     gap: 16,
   },
-  dashboardGridWide: {
+  containerLaptop: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'flex-start',
+    gap: 20,
   },
-  panel: {
+  stagePanel: {
     borderWidth: 1,
     borderRadius: Radius,
-    padding: 16,
+    padding: 14,
+    gap: 12,
+    width: '100%',
+  },
+  stagePanelLaptop: {
+    flex: 1.18,
+    padding: 20,
     gap: 16,
+  },
+  sidePanel: {
+    borderWidth: 1,
+    borderRadius: Radius,
+    padding: 14,
+    gap: 12,
     width: '100%',
   },
-  colThird: {
-    width: '32.2%',
+  sidePanelLaptop: {
+    flex: 1,
+    padding: 18,
   },
-  colHalf: {
-    width: '48.8%',
+  modeRow: {
+    gap: 6,
   },
-  colFull: {
-    width: '100%',
-  },
-  panelHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  sectionTag: {
-    fontFamily: FontFamily.mono,
-    fontSize: TypeScale.caption,
-    fontWeight: '600',
-    letterSpacing: 0.6,
-  },
-  monoCount: {
-    fontFamily: FontFamily.mono,
-    fontSize: TypeScale.caption,
-    fontWeight: '700',
-  },
-  presetRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  presetChip: {
+  modePill: {
     minHeight: 44,
-    paddingHorizontal: 12,
+    paddingHorizontal: 13,
     borderRadius: Radius,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  presetChipText: {
-    fontFamily: FontFamily.mono,
-    fontSize: TypeScale.caption,
+  modePillText: {
+    fontFamily: FontFamily.body,
+    fontSize: TypeScale.body,
     fontWeight: '600',
   },
-  primaryActionWrap: {
+  utilityRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  utilBtn: {
+    minHeight: 44,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderRadius: Radius,
+    justifyContent: 'center',
+  },
+  utilBtnText: {
+    fontFamily: FontFamily.mono,
+    fontSize: TypeScale.caption,
+    fontWeight: '700',
+  },
+  configBox: {
+    borderWidth: 1,
+    borderRadius: Radius,
+    padding: 12,
+    gap: 10,
+  },
+  configPresetRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  configStack: {
+    gap: 10,
+  },
+  configRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  configInput: {
+    minHeight: 44,
+    borderWidth: 1,
+    borderRadius: Radius,
+    paddingHorizontal: 12,
+    fontFamily: FontFamily.body,
+    fontSize: TypeScale.body,
+    marginTop: 4,
+  },
+  openFloorBanner: {
+    borderWidth: 1,
+    borderRadius: Radius,
+    padding: 12,
+    gap: 4,
+  },
+  openFloorText: {
+    fontFamily: FontFamily.body,
+    fontSize: TypeScale.body,
+  },
+  dualTimerBar: {
+    borderWidth: 1,
+    borderRadius: Radius,
+    padding: 12,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  dualTimerClock: {
+    fontFamily: FontFamily.mono,
+    fontSize: TypeScale.title,
+    fontWeight: '700',
+  },
+  slotsBadge: {
+    alignItems: 'flex-end',
+  },
+  stanceBar: {
+    borderWidth: 1,
+    borderRadius: Radius,
+    padding: 12,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  stanceTitle: {
+    fontFamily: FontFamily.mono,
+    fontSize: TypeScale.body,
+    fontWeight: '700',
+  },
+  clockArea: {
+    alignItems: 'center',
+    paddingVertical: 4,
+  },
+  giantClock: {
+    fontFamily: FontFamily.mono,
+    fontSize: 64,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+    letterSpacing: -1,
+  },
+  giantClockLaptop: {
+    fontSize: 84,
+  },
+  clockStatus: {
+    fontFamily: FontFamily.mono,
+    fontSize: TypeScale.caption,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+    marginBottom: 10,
+  },
+  progressTrack: {
+    width: '100%',
+    height: 8,
+    borderRadius: 4,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: 4,
+  },
+  bigPrimaryWrap: {
     width: '100%',
   },
-  secondaryRow: {
+  secondaryControlsRow: {
     flexDirection: 'row',
     gap: 8,
   },
   flexOne: {
     flex: 1,
   },
-  raiseBox: {
+  flexWide: {
+    flex: 1.5,
+  },
+  undoBar: {
     borderWidth: 1,
     borderRadius: Radius,
-    padding: 12,
-    gap: 12,
+    paddingHorizontal: 12,
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
-  fieldLabel: {
-    fontFamily: FontFamily.mono,
-    fontSize: TypeScale.caption,
-    fontWeight: '600',
-    letterSpacing: 0.5,
-  },
-  bodyText: {
+  undoText: {
     fontFamily: FontFamily.body,
     fontSize: TypeScale.body,
   },
-  countryPickerRow: {
-    gap: 8,
-  },
-  countryPill: {
+  undoBtn: {
     minHeight: 44,
-    paddingHorizontal: 12,
-    borderWidth: 1,
-    borderRadius: Radius,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+    paddingHorizontal: 10,
+    justifyContent: 'center',
   },
-  countryPillCode: {
+  undoBtnText: {
     fontFamily: FontFamily.mono,
     fontSize: TypeScale.caption,
     fontWeight: '700',
   },
-  countryPillName: {
+  yieldSection: {
+    borderTopWidth: 1,
+    paddingTop: 12,
+    gap: 8,
+  },
+  yieldRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  yieldNote: {
+    fontFamily: FontFamily.body,
+    fontSize: TypeScale.caption,
+    fontWeight: '600',
+  },
+  yieldPickerBox: {
+    borderWidth: 1,
+    borderRadius: Radius,
+    padding: 8,
+    gap: 6,
+  },
+  smallLabel: {
+    fontFamily: FontFamily.mono,
+    fontSize: TypeScale.caption,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+  },
+  subTabBar: {
+    flexDirection: 'row',
+    borderWidth: 1,
+    borderRadius: Radius,
+    padding: 4,
+    gap: 4,
+  },
+  subTabBtn: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+  },
+  subTabText: {
+    fontFamily: FontFamily.body,
+    fontSize: TypeScale.caption,
+    fontWeight: '700',
+  },
+  tabBody: {
+    gap: 12,
+  },
+  searchInput: {
+    minHeight: 44,
+    borderWidth: 1,
+    borderRadius: Radius,
+    paddingHorizontal: 12,
     fontFamily: FontFamily.body,
     fontSize: TypeScale.body,
-    fontWeight: '500',
+  },
+  dropdownBox: {
+    borderWidth: 1,
+    borderRadius: Radius,
+    overflow: 'hidden',
+  },
+  searchResultRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    minHeight: 48,
+    paddingVertical: 8,
+  },
+  addTag: {
+    fontFamily: FontFamily.mono,
+    fontSize: TypeScale.caption,
+    fontWeight: '700',
   },
   listTable: {
     borderWidth: 1,
@@ -1325,31 +1897,32 @@ const styles = StyleSheet.create({
   speakerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    gap: 8,
+    gap: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    minHeight: 54,
   },
-  orderIndex: {
+  orderNum: {
     fontFamily: FontFamily.mono,
     fontSize: TypeScale.caption,
     fontWeight: '700',
     width: 24,
-    textAlign: 'center',
   },
-  speakerPlacardCell: {
-    flex: 1,
+  speakerName: {
+    fontFamily: FontFamily.body,
+    fontSize: TypeScale.body,
+    fontWeight: '600',
   },
-  borderlessPlacard: {
-    borderWidth: 0,
-    backgroundColor: 'transparent',
-    paddingHorizontal: 4,
-    paddingVertical: 6,
+  observerMini: {
+    fontFamily: FontFamily.mono,
+    fontSize: 11,
+    fontWeight: '700',
   },
-  rowActions: {
+  rowBtns: {
     flexDirection: 'row',
     gap: 4,
   },
-  iconBtn: {
+  miniIconBtn: {
     width: 36,
     minHeight: 44,
     borderWidth: 1,
@@ -1357,32 +1930,71 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  iconBtnText: {
+  miniIconText: {
     fontFamily: FontFamily.mono,
     fontSize: TypeScale.body,
     fontWeight: '700',
   },
-  quorumInputRow: {
+  quorumSummaryRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  qTile: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: Radius,
+    padding: 10,
+    alignItems: 'center',
+  },
+  qNum: {
+    fontFamily: FontFamily.mono,
+    fontSize: TypeScale.title,
+    fontWeight: '700',
+  },
+  qLabel: {
+    fontFamily: FontFamily.body,
+    fontSize: TypeScale.caption,
+  },
+  regionRow: {
+    gap: 6,
+  },
+  regionChip: {
+    minHeight: 44,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderRadius: Radius,
+    justifyContent: 'center',
+  },
+  regionChipText: {
+    fontFamily: FontFamily.body,
+    fontSize: TypeScale.caption,
+    fontWeight: '600',
+  },
+  rollActionsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  rollRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  monoInput: {
-    width: 96,
-    minHeight: 44,
-    borderWidth: 1,
-    borderRadius: Radius,
+    gap: 10,
     paddingHorizontal: 12,
-    fontFamily: FontFamily.mono,
-    fontSize: TypeScale.subhead,
-    fontWeight: '700',
-    textAlign: 'right',
+    paddingVertical: 10,
+    minHeight: 52,
   },
-  dataTable: {
+  attBadge: {
     borderWidth: 1,
-    borderRadius: Radius,
-    overflow: 'hidden',
+    borderRadius: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    minWidth: 74,
+    alignItems: 'center',
+  },
+  attBadgeText: {
+    fontFamily: FontFamily.mono,
+    fontSize: TypeScale.caption,
+    fontWeight: '700',
   },
   tableRow: {
     flexDirection: 'row',
@@ -1391,37 +2003,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     minHeight: 44,
   },
-  tableLabel: {
-    fontFamily: FontFamily.body,
-    fontSize: TypeScale.body,
-  },
-  tableValue: {
+  tableVal: {
     fontFamily: FontFamily.mono,
     fontSize: TypeScale.subhead,
     fontWeight: '700',
   },
-  voteSection: {
-    borderTopWidth: 1,
-    paddingTop: 16,
-    gap: 12,
+  bodyText: {
+    fontFamily: FontFamily.body,
+    fontSize: TypeScale.body,
   },
-  barsWrap: {
+  barsBlock: {
     gap: 6,
   },
   barHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  barLabel: {
-    fontFamily: FontFamily.mono,
-    fontSize: TypeScale.caption,
-    fontWeight: '700',
-  },
-  barMono: {
-    fontFamily: FontFamily.mono,
-    fontSize: TypeScale.subhead,
-    fontWeight: '700',
   },
   voteTrack: {
     height: 10,
@@ -1431,39 +2027,8 @@ const styles = StyleSheet.create({
   },
   voteFill: {
     height: '100%',
-    borderRadius: 4,
   },
-  voteSteppers: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  stepperCol: {
-    flex: 1,
-    gap: 6,
-  },
-  stepperTitle: {
-    fontFamily: FontFamily.body,
-    fontSize: TypeScale.caption,
-    fontWeight: '600',
-  },
-  stepperBtns: {
-    flexDirection: 'row',
-    gap: 6,
-  },
-  stepBtn: {
-    flex: 1,
-    minHeight: 44,
-    borderWidth: 1,
-    borderRadius: Radius,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stepBtnText: {
-    fontFamily: FontFamily.mono,
-    fontSize: TypeScale.subhead,
-    fontWeight: '700',
-  },
-  voteActionsRow: {
+  voteSteppersRow: {
     flexDirection: 'row',
     gap: 8,
   },
@@ -1473,40 +2038,54 @@ const styles = StyleSheet.create({
     padding: 12,
     gap: 4,
   },
-  resultStampTitle: {
+  resultTitle: {
     fontFamily: FontFamily.mono,
     fontSize: TypeScale.subhead,
     fontWeight: '700',
-    letterSpacing: 1.2,
+    letterSpacing: 1,
   },
-  resultStampMeta: {
-    fontFamily: FontFamily.body,
-    fontSize: TypeScale.caption,
+  projectorScreen: {
+    flex: 1,
+    padding: 24,
+    justifyContent: 'space-between',
   },
-  mutePill: {
-    minHeight: 44,
-    paddingHorizontal: 12,
-    borderWidth: 1,
-    borderRadius: Radius,
-    justifyContent: 'center',
+  projectorHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 12,
   },
-  mutePillText: {
+  projectorCenter: {
+    alignItems: 'center',
+    gap: 20,
+  },
+  projectorPlacardWrap: {
+    width: '100%',
+    maxWidth: 680,
+  },
+  projectorClock: {
     fontFamily: FontFamily.mono,
-    fontSize: 11,
+    fontSize: 112,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  projectorSubClock: {
+    fontFamily: FontFamily.mono,
+    fontSize: TypeScale.subhead,
     fontWeight: '700',
   },
-  customCountryRow: {
-    flexDirection: 'row',
-    gap: 8,
-    alignItems: 'center',
+  projectorTrack: {
+    width: '100%',
+    maxWidth: 680,
+    height: 12,
+    borderRadius: 6,
+    overflow: 'hidden',
   },
-  customCountryInput: {
-    flex: 1,
-    minHeight: 44,
-    borderWidth: 1,
-    borderRadius: Radius,
-    paddingHorizontal: 12,
-    fontFamily: FontFamily.body,
-    fontSize: TypeScale.body,
+  projectorFooter: {
+    flexDirection: 'row',
+    gap: 12,
+    maxWidth: 680,
+    width: '100%',
+    alignSelf: 'center',
   },
 });

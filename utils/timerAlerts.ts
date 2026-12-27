@@ -29,24 +29,32 @@ function playWebTone(freq: number, durationMs: number, delayMs = 0) {
   }
 }
 
-export function triggerTimerAlert(kind: 'warning' | 'elapsed', muted: boolean) {
+export function triggerTimerAlert(
+  kind: 'warning' | 'urgent' | 'elapsed',
+  muted: boolean
+) {
   if (muted) return;
 
   if (Platform.OS === 'web') {
     if (kind === 'warning') {
-      playWebTone(660, 180, 0);
+      playWebTone(660, 160, 0);
+    } else if (kind === 'urgent') {
+      playWebTone(820, 140, 0);
+      playWebTone(820, 140, 180);
     } else {
       playWebTone(520, 180, 0);
-      playWebTone(440, 260, 220);
+      playWebTone(440, 280, 220);
     }
     return;
   }
 
   try {
     if (kind === 'warning') {
-      Vibration.vibrate(140);
+      Vibration.vibrate(120);
+    } else if (kind === 'urgent') {
+      Vibration.vibrate([0, 110, 80, 110]);
     } else {
-      Vibration.vibrate([0, 180, 100, 260]);
+      Vibration.vibrate([0, 200, 100, 300]);
     }
   } catch {
     // Ignore on unsupported devices

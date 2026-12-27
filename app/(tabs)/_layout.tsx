@@ -196,7 +196,33 @@ export default function TabLayout() {
         }}
       />
 
-      {/* 3. MOTIONS */}
+      {/* 3. SESSION (main live committee tool) */}
+      <Tabs.Screen
+        name="timer"
+        listeners={{
+          tabPress: (e) => {
+            e.preventDefault();
+            router.navigate('/timer');
+          },
+        }}
+        options={{
+          title: 'Session',
+          headerTitle: 'Live Session',
+          tabBarIcon: ({ color }) => (
+            <SymbolView
+              name={{
+                ios: 'timer',
+                android: 'timer',
+                web: 'timer',
+              }}
+              tintColor={color}
+              size={22}
+            />
+          ),
+        }}
+      />
+
+      {/* 4. MOTIONS */}
       <Tabs.Screen
         name="motions"
         listeners={{
@@ -222,7 +248,7 @@ export default function TabLayout() {
         }}
       />
 
-      {/* 4. DOCS */}
+      {/* 5. DOCS */}
       <Tabs.Screen
         name="docs"
         listeners={{
@@ -240,32 +266,6 @@ export default function TabLayout() {
                 ios: 'doc.text',
                 android: 'description',
                 web: 'description',
-              }}
-              tintColor={color}
-              size={22}
-            />
-          ),
-        }}
-      />
-
-      {/* 5. TIMER */}
-      <Tabs.Screen
-        name="timer"
-        listeners={{
-          tabPress: (e) => {
-            e.preventDefault();
-            router.navigate('/timer');
-          },
-        }}
-        options={{
-          title: 'Timer',
-          headerTitle: 'Chair & Timer',
-          tabBarIcon: ({ color }) => (
-            <SymbolView
-              name={{
-                ios: 'timer',
-                android: 'timer',
-                web: 'timer',
               }}
               tintColor={color}
               size={22}
