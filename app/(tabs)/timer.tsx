@@ -43,10 +43,11 @@ const MODE_TABS: { id: SessionMode; label: string }[] = [
 type PanelTab = 'speakers' | 'rollcall' | 'voting';
 
 function formatClock(totalSec: number): string {
-  const safe = Math.max(0, totalSec);
-  const m = Math.floor(safe / 60);
-  const s = safe % 60;
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  const isNeg = totalSec < 0;
+  const abs = Math.abs(totalSec);
+  const m = Math.floor(abs / 60);
+  const s = abs % 60;
+  return `${isNeg ? '-' : ''}${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
 export default function LiveSessionScreen() {
@@ -74,6 +75,8 @@ export default function LiveSessionScreen() {
     addSeconds,
     nextSpeaker,
     setAlertsMuted,
+    setAlertThresholds,
+    setDirectTime,
     configureGslTime,
     configureModCaucus,
     configureUnmod,
@@ -97,7 +100,17 @@ export default function LiveSessionScreen() {
   const [showModeConfig, setShowModeConfig] = useState(false);
   const [showYieldPicker, setShowYieldPicker] = useState(false);
 
-  // Mode config inputs
+  // Mode & alert config inputs
+  const [directMin, setDirectMin] = useState(
+    String(Math.floor(session.speakerInitial / 60))
+  );
+  const [directSec, setDirectSec] = useState(
+    String(session.speakerInitial % 60)
+  );
+  const [warnInput, setWarnInput] = useState(String(session.warningAtSec ?? 15));
+  const [urgentInput, setUrgentInput] = useState(
+    String(session.urgentAtSec ?? 5)
+  );
   const [modTotalMin, setModTotalMin] = useState('10');
   const [modSpeakerSec, setModSpeakerSec] = useState('60');
   const [modTopicInput, setModTopicInput] = useState(session.modTopic);
@@ -127,9 +140,15 @@ export default function LiveSessionScreen() {
     ? UN_COUNTRY_BY_CODE[session.speakers[0]]
     : null;
 
-  // Timer color states: amber at <= 15s, red at <= 5s
-  const isRed = session.speakerRemaining <= 5;
-  const isAmber = session.speakerRemaining > 5 && session.speakerRemaining <= 15;
+  // Timer color states: customizable amber warning, red urgent warning, and red negative overtime
+  const warnAt = session.warningAtSec ?? 15;
+  const urgentAt = session.urgentAtSec ?? 5;
+  const isOvertime = session.speakerRemaining < 0;
+  const isRed = session.speakerRemaining <= urgentAt;
+  const isAmber =
+    session.speakerRemaining > urgentAt &&
+    warnAt > 0 &&
+    session.speakerRemaining <= warnAt;
   const clockColor = isRed
     ? theme.againstRed
     : isAmber
@@ -141,9 +160,16 @@ export default function LiveSessionScreen() {
       ? theme.warningAmber
       : theme.accent;
 
-  const progressPct =
-    session.speakerInitial > 0
-      ? Math.round((session.speakerRemaining / session.speakerInitial) * 100)
+  const progressPct = isOvertime
+    ? 100
+    : session.speakerInitial > 0
+      ? Math.max(
+          0,
+          Math.min(
+            100,
+            Math.round((session.speakerRemaining / session.speakerInitial) * 100)
+          )
+        )
       : 0;
 
   // Roll Call calculations across all 195 UN countries
@@ -233,6 +259,19 @@ export default function LiveSessionScreen() {
           ? 'present_voting'
           : 'absent';
     setCountryAttendance(code, next);
+  };
+
+  const applyDirectTimeAndAlerts = () => {
+    const m = Math.max(0, parseInt(directMin, 10) || 0);
+    const s = Math.max(0, parseInt(directSec, 10) || 0);
+    const total = m * 60 + s;
+    if (total >= 5) {
+      setDirectTime(total);
+    }
+    const w = Math.max(0, parseInt(warnInput, 10) || 0);
+    const u = Math.max(0, parseInt(urgentInput, 10) || 0);
+    setAlertThresholds(w, u);
+    setShowModeConfig(false);
   };
 
   const applyModConfig = () => {
@@ -331,7 +370,13 @@ export default function LiveSessionScreen() {
             <View style={styles.utilityRow}>
               <Pressable
                 accessibilityRole="button"
-                onPress={() => setShowModeConfig((v) => !v)}
+                onPress={() => {
+                  setDirectMin(String(Math.floor(Math.max(0, session.speakerInitial) / 60)));
+                  setDirectSec(String(Math.max(0, session.speakerInitial) % 60));
+                  setWarnInput(String(warnAt));
+                  setUrgentInput(String(urgentAt));
+                  setShowModeConfig((v) => !v);
+                }}
                 style={[
                   styles.utilBtn,
                   {
@@ -340,7 +385,7 @@ export default function LiveSessionScreen() {
                   },
                 ]}>
                 <Text style={[styles.utilBtnText, { color: theme.text }]}>
-                  {showModeConfig ? 'Close Setup' : 'Set Times'}
+                  {showModeConfig ? 'Close Setup' : 'Edit Timer & Alerts'}
                 </Text>
               </Pressable>
 
@@ -367,7 +412,9 @@ export default function LiveSessionScreen() {
                         : theme.accent,
                     },
                   ]}>
-                  {session.alertsMuted ? 'Alerts: Off' : 'Alerts: 15s / 5s'}
+                  {session.alertsMuted
+                    ? 'Alerts: Off'
+                    : `Alerts: ${warnAt}s / ${urgentAt}s`}
                 </Text>
               </Pressable>
 
@@ -387,7 +434,7 @@ export default function LiveSessionScreen() {
               </Pressable>
             </View>
 
-            {/* Collapsible Mode Settings Drawer */}
+            {/* Collapsible Mode, Timer & Alert Settings Drawer */}
             {showModeConfig && (
               <View
                 style={[
@@ -397,6 +444,115 @@ export default function LiveSessionScreen() {
                     borderColor: theme.border,
                   },
                 ]}>
+                {/* Universal Editable Timer + Alert Thresholds */}
+                <Text style={[styles.smallLabel, { color: theme.accent }]}>
+                  EDIT ACTIVE TIMER & ALERT THRESHOLDS
+                </Text>
+                <View style={styles.configRow}>
+                  <View style={styles.flexOne}>
+                    <Text
+                      style={[
+                        styles.smallLabel,
+                        { color: theme.textSecondary },
+                      ]}>
+                      MIN
+                    </Text>
+                    <TextInput
+                      value={directMin}
+                      onChangeText={(t) =>
+                        setDirectMin(t.replace(/[^0-9]/g, ''))
+                      }
+                      keyboardType="number-pad"
+                      style={[
+                        styles.configInput,
+                        {
+                          backgroundColor: theme.surface,
+                          borderColor: theme.border,
+                          color: theme.text,
+                        },
+                      ]}
+                    />
+                  </View>
+                  <View style={styles.flexOne}>
+                    <Text
+                      style={[
+                        styles.smallLabel,
+                        { color: theme.textSecondary },
+                      ]}>
+                      SEC
+                    </Text>
+                    <TextInput
+                      value={directSec}
+                      onChangeText={(t) =>
+                        setDirectSec(t.replace(/[^0-9]/g, ''))
+                      }
+                      keyboardType="number-pad"
+                      style={[
+                        styles.configInput,
+                        {
+                          backgroundColor: theme.surface,
+                          borderColor: theme.border,
+                          color: theme.text,
+                        },
+                      ]}
+                    />
+                  </View>
+                  <View style={styles.flexOne}>
+                    <Text
+                      style={[
+                        styles.smallLabel,
+                        { color: theme.warningAmber },
+                      ]}>
+                      AMBER (S)
+                    </Text>
+                    <TextInput
+                      value={warnInput}
+                      onChangeText={(t) =>
+                        setWarnInput(t.replace(/[^0-9]/g, ''))
+                      }
+                      keyboardType="number-pad"
+                      style={[
+                        styles.configInput,
+                        {
+                          backgroundColor: theme.surface,
+                          borderColor: theme.warningAmber,
+                          color: theme.text,
+                        },
+                      ]}
+                    />
+                  </View>
+                  <View style={styles.flexOne}>
+                    <Text
+                      style={[
+                        styles.smallLabel,
+                        { color: theme.againstRed },
+                      ]}>
+                      RED (S)
+                    </Text>
+                    <TextInput
+                      value={urgentInput}
+                      onChangeText={(t) =>
+                        setUrgentInput(t.replace(/[^0-9]/g, ''))
+                      }
+                      keyboardType="number-pad"
+                      style={[
+                        styles.configInput,
+                        {
+                          backgroundColor: theme.surface,
+                          borderColor: theme.againstRed,
+                          color: theme.text,
+                        },
+                      ]}
+                    />
+                  </View>
+                </View>
+
+                <DiplomaticButton
+                  label="Save Timer & Alerts"
+                  variant="primary"
+                  onPress={applyDirectTimeAndAlerts}
+                />
+
                 {session.mode === 'gsl' && (
                   <View style={styles.configPresetRow}>
                     {[60, 90, 120].map((sec) => (
@@ -708,8 +864,18 @@ export default function LiveSessionScreen() {
               </View>
             )}
 
-            {/* GIANT ROOM-READABLE COUNTDOWN */}
-            <View style={styles.clockArea}>
+            {/* GIANT ROOM-READABLE COUNTDOWN (tap to edit) */}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Tap to edit timer and alerts"
+              onPress={() => {
+                setDirectMin(String(Math.floor(Math.max(0, session.speakerInitial) / 60)));
+                setDirectSec(String(Math.max(0, session.speakerInitial) % 60));
+                setWarnInput(String(warnAt));
+                setUrgentInput(String(urgentAt));
+                setShowModeConfig((v) => !v);
+              }}
+              style={styles.clockArea}>
               <Text
                 style={[
                   styles.giantClock,
@@ -729,15 +895,17 @@ export default function LiveSessionScreen() {
                         : theme.textSecondary,
                   },
                 ]}>
-                {session.speakerRemaining === 0
-                  ? 'TIME ELAPSED'
-                  : isRed
-                    ? 'FINAL 5 SECONDS'
-                    : isAmber
-                      ? '15-SECOND WARNING'
-                      : session.running
-                        ? 'RUNNING'
-                        : 'PAUSED'}
+                {isOvertime
+                  ? 'OVERTIME'
+                  : session.speakerRemaining === 0
+                    ? 'TIME ELAPSED'
+                    : isRed
+                      ? `FINAL ${urgentAt} SECONDS`
+                      : isAmber
+                        ? `${warnAt}-SECOND WARNING`
+                        : session.running
+                          ? 'RUNNING'
+                          : 'PAUSED · TAP CLOCK TO EDIT'}
               </Text>
 
               <View
@@ -755,18 +923,12 @@ export default function LiveSessionScreen() {
                   ]}
                 />
               </View>
-            </View>
+            </Pressable>
 
             {/* Primary Controls (Always above the fold on Phone!) */}
             <DiplomaticButton
               variant="primary"
-              label={
-                session.running
-                  ? 'Pause'
-                  : session.speakerRemaining === 0
-                    ? 'Restart'
-                    : 'Start'
-              }
+              label={session.running ? 'Pause' : 'Start'}
               onPress={toggleRunning}
               style={styles.bigPrimaryWrap}
             />

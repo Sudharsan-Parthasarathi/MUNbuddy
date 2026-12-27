@@ -52,9 +52,11 @@ export interface PersistedSession {
   // Custom
   customLabel: string;
   customInitial: number;
-  // Running & alerts
+  // Running & editable alerts
   running: boolean;
   alertsMuted: boolean;
+  warningAtSec: number;
+  urgentAtSec: number;
   // Yield
   yieldStatus: YieldStatus;
   // Speakers' list (ISO 2-letter codes)
@@ -91,6 +93,8 @@ const DEFAULT_SESSION: PersistedSession = {
   customInitial: 30,
   running: false,
   alertsMuted: false,
+  warningAtSec: 15,
+  urgentAtSec: 5,
   yieldStatus: null,
   speakers: ['EE', 'JP', 'KE', 'NP'],
   attendance: {
@@ -124,6 +128,8 @@ interface SessionContextValue {
   addSeconds: (delta: number) => void;
   nextSpeaker: () => void;
   setAlertsMuted: (muted: boolean) => void;
+  setAlertThresholds: (warningSec: number, urgentSec: number) => void;
+  setDirectTime: (seconds: number) => void;
   configureGslTime: (seconds: number) => void;
   configureModCaucus: (totalSec: number, speakerSec: number, topic: string) => void;
   configureUnmod: (totalSec: number, purpose: string) => void;
@@ -162,21 +168,16 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         if (raw) {
           const parsed = JSON.parse(raw) as Partial<PersistedSession>;
           const merged: PersistedSession = { ...DEFAULT_SESSION, ...parsed };
-          // Recalculate wall-clock remaining if it was running when app closed
+          // Recalculate wall-clock remaining (allowing negative overtime) if it was running when app closed
           if (merged.running && merged.speakerEndAt) {
             const now = Date.now();
-            const rem = Math.max(0, Math.ceil((merged.speakerEndAt - now) / 1000));
-            merged.speakerRemaining = rem;
+            const diffMs = merged.speakerEndAt - now;
+            merged.speakerRemaining =
+              diffMs >= 0 ? Math.ceil(diffMs / 1000) : Math.floor(diffMs / 1000);
             if (merged.mode === 'mod' && merged.caucusEndAt) {
-              merged.caucusRemaining = Math.max(
-                0,
-                Math.ceil((merged.caucusEndAt - now) / 1000)
-              );
-            }
-            if (rem === 0) {
-              merged.running = false;
-              merged.speakerEndAt = null;
-              merged.caucusEndAt = null;
+              const cDiff = merged.caucusEndAt - now;
+              merged.caucusRemaining =
+                cDiff >= 0 ? Math.ceil(cDiff / 1000) : Math.floor(cDiff / 1000);
             }
           }
           setSession(merged);
@@ -198,51 +199,54 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(session)).catch(() => {});
   }, [session]);
 
-  // Accurate wall-clock tick (survives phone lock, backgrounding, and tab switching)
+  // Accurate wall-clock tick (survives phone lock, backgrounding, and continues into negative overtime)
   const syncClock = useCallback(() => {
     setSession((prev) => {
       if (!prev.running || !prev.speakerEndAt) return prev;
       const now = Date.now();
-      const nextSpeakerRem = Math.max(
-        0,
-        Math.ceil((prev.speakerEndAt - now) / 1000)
-      );
-      const nextCaucusRem =
-        prev.mode === 'mod' && prev.caucusEndAt
-          ? Math.max(0, Math.ceil((prev.caucusEndAt - now) / 1000))
-          : prev.caucusRemaining;
+      const diffMs = prev.speakerEndAt - now;
+      const nextSpeakerRem =
+        diffMs >= 0 ? Math.ceil(diffMs / 1000) : Math.floor(diffMs / 1000);
 
-      // Fire 15s warning, 5s stronger warning, and 0s elapsed alert once per run
+      let nextCaucusRem = prev.caucusRemaining;
+      if (prev.mode === 'mod' && prev.caucusEndAt) {
+        const cDiff = prev.caucusEndAt - now;
+        nextCaucusRem =
+          cDiff >= 0 ? Math.ceil(cDiff / 1000) : Math.floor(cDiff / 1000);
+      }
+
+      const warnAt = prev.warningAtSec ?? 15;
+      const urgentAt = prev.urgentAtSec ?? 5;
+
+      // Fire customizable amber warning, red urgent warning, and 0s elapsed alert once per run
       if (
-        prev.speakerInitial > 15 &&
-        nextSpeakerRem <= 15 &&
-        nextSpeakerRem > 5 &&
+        warnAt > 0 &&
+        prev.speakerInitial > warnAt &&
+        nextSpeakerRem <= warnAt &&
+        nextSpeakerRem > urgentAt &&
         !warned15Ref.current
       ) {
         warned15Ref.current = true;
         triggerTimerAlert('warning', prev.alertsMuted);
       }
       if (
-        prev.speakerInitial > 5 &&
-        nextSpeakerRem <= 5 &&
+        urgentAt > 0 &&
+        prev.speakerInitial > urgentAt &&
+        nextSpeakerRem <= urgentAt &&
         nextSpeakerRem > 0 &&
         !warned5Ref.current
       ) {
         warned5Ref.current = true;
         triggerTimerAlert('urgent', prev.alertsMuted);
       }
-      if (nextSpeakerRem === 0 && !elapsedAlertedRef.current) {
+      if (nextSpeakerRem <= 0 && !elapsedAlertedRef.current) {
         elapsedAlertedRef.current = true;
         triggerTimerAlert('elapsed', prev.alertsMuted);
       }
 
-      const stopped =
-        nextSpeakerRem === 0 || (prev.mode === 'mod' && nextCaucusRem === 0);
-
       if (
         nextSpeakerRem === prev.speakerRemaining &&
-        nextCaucusRem === prev.caucusRemaining &&
-        !stopped
+        nextCaucusRem === prev.caucusRemaining
       ) {
         return prev;
       }
@@ -251,9 +255,6 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         ...prev,
         speakerRemaining: nextSpeakerRem,
         caucusRemaining: nextCaucusRem,
-        running: stopped ? false : prev.running,
-        speakerEndAt: stopped ? null : prev.speakerEndAt,
-        caucusEndAt: stopped ? null : prev.caucusEndAt,
       };
     });
   }, []);
@@ -325,15 +326,13 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
           caucusEndAt: null,
         };
       }
-      const startSpeakerRem =
-        prev.speakerRemaining === 0 ? prev.speakerInitial : prev.speakerRemaining;
-      const startCaucusRem =
-        prev.mode === 'mod' && prev.caucusRemaining === 0
-          ? prev.modTotalInitial
-          : prev.caucusRemaining;
-      if (startSpeakerRem > 15) warned15Ref.current = false;
-      if (startSpeakerRem > 5) warned5Ref.current = false;
-      elapsedAlertedRef.current = false;
+      const startSpeakerRem = prev.speakerRemaining;
+      const startCaucusRem = prev.caucusRemaining;
+      const warnAt = prev.warningAtSec ?? 15;
+      const urgentAt = prev.urgentAtSec ?? 5;
+      if (startSpeakerRem > warnAt) warned15Ref.current = false;
+      if (startSpeakerRem > urgentAt) warned5Ref.current = false;
+      if (startSpeakerRem > 0) elapsedAlertedRef.current = false;
 
       const now = Date.now();
       return {
@@ -463,6 +462,32 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
   const setAlertsMuted = useCallback((muted: boolean) => {
     setSession((prev) => ({ ...prev, alertsMuted: muted }));
+  }, []);
+
+  const setAlertThresholds = useCallback(
+    (warningSec: number, urgentSec: number) => {
+      const safeUrgent = Math.max(0, urgentSec);
+      const safeWarning = Math.max(safeUrgent, warningSec);
+      setSession((prev) => ({
+        ...prev,
+        warningAtSec: safeWarning,
+        urgentAtSec: safeUrgent,
+      }));
+    },
+    []
+  );
+
+  const setDirectTime = useCallback((seconds: number) => {
+    resetAlertFlags();
+    const safe = Math.max(5, seconds);
+    setSession((prev) => ({
+      ...prev,
+      speakerInitial: safe,
+      speakerRemaining: safe,
+      speakerEndAt: null,
+      running: false,
+      yieldStatus: null,
+    }));
   }, []);
 
   const configureGslTime = useCallback((seconds: number) => {
@@ -733,6 +758,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       addSeconds,
       nextSpeaker,
       setAlertsMuted,
+      setAlertThresholds,
+      setDirectTime,
       configureGslTime,
       configureModCaucus,
       configureUnmod,
@@ -760,6 +787,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       addSeconds,
       nextSpeaker,
       setAlertsMuted,
+      setAlertThresholds,
+      setDirectTime,
       configureGslTime,
       configureModCaucus,
       configureUnmod,
