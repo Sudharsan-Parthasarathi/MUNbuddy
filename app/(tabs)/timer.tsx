@@ -254,8 +254,14 @@ export default function LiveSessionScreen() {
     setCountryAttendance(code, next);
   };
 
+  // Click-to-edit is ONLY allowed before the timer starts (blocked once started/paused mid-speech)
+  const canEditClock =
+    !session.running && session.speakerRemaining === session.speakerInitial;
+  const canEditModTotal =
+    !session.running && session.caucusRemaining === session.modTotalInitial;
+
   const openInlineClockEdit = () => {
-    if (session.running) toggleRunning();
+    if (!canEditClock) return;
     const base = Math.max(0, session.speakerRemaining);
     setEditMin(String(Math.floor(base / 60)).padStart(2, '0'));
     setEditSec(String(base % 60).padStart(2, '0'));
@@ -535,9 +541,11 @@ export default function LiveSessionScreen() {
                 <View>
                   <Text
                     style={[styles.smallLabel, { color: theme.textSecondary }]}>
-                    TOTAL CAUCUS (TAP TO EDIT MIN)
+                    {canEditModTotal
+                      ? 'TOTAL CAUCUS (TAP TO EDIT MIN)'
+                      : 'TOTAL CAUCUS'}
                   </Text>
-                  {editingModTotal ? (
+                  {editingModTotal && canEditModTotal ? (
                     <View style={styles.inlineEditRow}>
                       <TextInput
                         autoFocus
@@ -564,7 +572,9 @@ export default function LiveSessionScreen() {
                     </View>
                   ) : (
                     <Pressable
+                      disabled={!canEditModTotal}
                       onPress={() => {
+                        if (!canEditModTotal) return;
                         setEditModTotalMin(
                           String(Math.max(1, Math.round(session.modTotalInitial / 60)))
                         );
@@ -625,9 +635,9 @@ export default function LiveSessionScreen() {
               </View>
             )}
 
-            {/* GIANT ROOM-READABLE COUNTDOWN (click directly on numbers to type MM:SS!) */}
+            {/* GIANT ROOM-READABLE COUNTDOWN (click directly on numbers to type MM:SS before starting) */}
             <View style={styles.clockArea}>
-              {editingClock ? (
+              {editingClock && canEditClock ? (
                 <View style={styles.directClockEditWrap}>
                   <View style={styles.directClockInputs}>
                     <TextInput
@@ -685,8 +695,13 @@ export default function LiveSessionScreen() {
                 </View>
               ) : (
                 <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Tap timer to type custom time"
+                  disabled={!canEditClock}
+                  accessibilityRole={canEditClock ? 'button' : 'text'}
+                  accessibilityLabel={
+                    canEditClock
+                      ? 'Tap timer to type custom time'
+                      : 'Countdown timer'
+                  }
                   onPress={openInlineClockEdit}
                   style={styles.clockTapTarget}>
                   <Text
@@ -718,7 +733,9 @@ export default function LiveSessionScreen() {
                             ? `${warnAt}-SECOND WARNING`
                             : session.running
                               ? 'RUNNING'
-                              : 'TAP TIME TO TYPE'}
+                              : canEditClock
+                                ? 'TAP TIME TO TYPE'
+                                : 'PAUSED'}
                   </Text>
                 </Pressable>
               )}
@@ -744,7 +761,11 @@ export default function LiveSessionScreen() {
             <DiplomaticButton
               variant="primary"
               label={session.running ? 'Pause' : 'Start'}
-              onPress={toggleRunning}
+              onPress={() => {
+                setEditingClock(false);
+                setEditingModTotal(false);
+                toggleRunning();
+              }}
               style={styles.bigPrimaryWrap}
             />
 
