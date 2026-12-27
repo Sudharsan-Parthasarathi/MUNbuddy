@@ -67,6 +67,7 @@ export default function LiveSessionScreen() {
   const {
     session,
     undoAvailable,
+    undoSecondsLeft,
     setMode,
     toggleRunning,
     resetTimer,
@@ -789,7 +790,7 @@ export default function LiveSessionScreen() {
                   style={styles.undoBtn}>
                   <Text
                     style={[styles.undoBtnText, { color: theme.warningAmber }]}>
-                    UNDO RESET
+                    UNDO RESET ({undoSecondsLeft}s)
                   </Text>
                 </Pressable>
               </View>

@@ -121,6 +121,7 @@ const DEFAULT_SESSION: PersistedSession = {
 interface SessionContextValue {
   session: PersistedSession;
   undoAvailable: boolean;
+  undoSecondsLeft: number;
   setMode: (mode: SessionMode) => void;
   toggleRunning: () => void;
   resetTimer: () => void;
@@ -153,7 +154,28 @@ const SessionContext = createContext<SessionContextValue | null>(null);
 export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<PersistedSession>(DEFAULT_SESSION);
   const [undoSnapshot, setUndoSnapshot] = useState<ResetSnapshot | null>(null);
+  const [undoSecondsLeft, setUndoSecondsLeft] = useState<number>(0);
   const hydratedRef = useRef(false);
+
+  // Auto-dismiss the "Undo Reset" banner after a 5-second cooldown
+  useEffect(() => {
+    if (!undoSnapshot) {
+      setUndoSecondsLeft(0);
+      return;
+    }
+    setUndoSecondsLeft(5);
+    const interval = setInterval(() => {
+      setUndoSecondsLeft((prev) => {
+        if (prev <= 1) {
+          clearInterval(interval);
+          setUndoSnapshot(null);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [undoSnapshot]);
   const warned15Ref = useRef(false);
   const warned5Ref = useRef(false);
   const elapsedAlertedRef = useRef(false);
@@ -751,6 +773,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     () => ({
       session,
       undoAvailable: undoSnapshot !== null,
+      undoSecondsLeft,
       setMode,
       toggleRunning,
       resetTimer,
@@ -780,6 +803,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     [
       session,
       undoSnapshot,
+      undoSecondsLeft,
       setMode,
       toggleRunning,
       resetTimer,
