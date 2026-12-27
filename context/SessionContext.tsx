@@ -153,6 +153,8 @@ const SessionContext = createContext<SessionContextValue | null>(null);
 
 export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<PersistedSession>(DEFAULT_SESSION);
+  const sessionRef = useRef<PersistedSession>(session);
+  sessionRef.current = session;
   const [undoSnapshot, setUndoSnapshot] = useState<ResetSnapshot | null>(null);
   const [undoSecondsLeft, setUndoSecondsLeft] = useState<number>(0);
   const hydratedRef = useRef(false);
@@ -165,16 +167,16 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     }
     setUndoSecondsLeft(5);
     const interval = setInterval(() => {
-      setUndoSecondsLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          setUndoSnapshot(null);
-          return 0;
-        }
-        return prev - 1;
-      });
+      setUndoSecondsLeft((prev) => Math.max(1, prev - 1));
     }, 1000);
-    return () => clearInterval(interval);
+    const timeout = setTimeout(() => {
+      setUndoSnapshot(null);
+      setUndoSecondsLeft(0);
+    }, 5000);
+    return () => {
+      clearInterval(interval);
+      clearTimeout(timeout);
+    };
   }, [undoSnapshot]);
   const warned15Ref = useRef(false);
   const warned5Ref = useRef(false);
@@ -371,29 +373,28 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
   const resetTimer = useCallback(() => {
     resetAlertFlags();
-    setSession((prev) => {
-      setUndoSnapshot({
-        mode: prev.mode,
-        speakerRemaining: prev.speakerRemaining,
-        caucusRemaining: prev.caucusRemaining,
-        modSlotsRemaining: prev.modSlotsRemaining,
-        speakerInitial: prev.speakerInitial,
-      });
-      return {
-        ...prev,
-        running: false,
-        speakerRemaining: prev.speakerInitial,
-        speakerEndAt: null,
-        caucusRemaining:
-          prev.mode === 'mod' ? prev.modTotalInitial : prev.caucusRemaining,
-        caucusEndAt: null,
-        modSlotsRemaining:
-          prev.mode === 'mod'
-            ? Math.max(1, Math.floor(prev.modTotalInitial / prev.modSpeakerInitial))
-            : prev.modSlotsRemaining,
-        yieldStatus: null,
-      };
+    const cur = sessionRef.current;
+    setUndoSnapshot({
+      mode: cur.mode,
+      speakerRemaining: cur.speakerRemaining,
+      caucusRemaining: cur.caucusRemaining,
+      modSlotsRemaining: cur.modSlotsRemaining,
+      speakerInitial: cur.speakerInitial,
     });
+    setSession((prev) => ({
+      ...prev,
+      running: false,
+      speakerRemaining: prev.speakerInitial,
+      speakerEndAt: null,
+      caucusRemaining:
+        prev.mode === 'mod' ? prev.modTotalInitial : prev.caucusRemaining,
+      caucusEndAt: null,
+      modSlotsRemaining:
+        prev.mode === 'mod'
+          ? Math.max(1, Math.floor(prev.modTotalInitial / prev.modSpeakerInitial))
+          : prev.modSlotsRemaining,
+      yieldStatus: null,
+    }));
   }, []);
 
   const undoReset = useCallback(() => {
