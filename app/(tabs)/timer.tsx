@@ -37,7 +37,6 @@ const MODE_TABS: { id: SessionMode; label: string }[] = [
   { id: 'mod', label: 'Mod Caucus' },
   { id: 'unmod', label: 'Unmod' },
   { id: 'for-against', label: 'For / Against' },
-  { id: 'custom', label: 'Custom' },
 ];
 
 type PanelTab = 'speakers' | 'rollcall' | 'voting';
@@ -97,26 +96,19 @@ export default function LiveSessionScreen() {
 
   const [panelTab, setPanelTab] = useState<PanelTab>('speakers');
   const [fullScreen, setFullScreen] = useState(false);
-  const [showModeConfig, setShowModeConfig] = useState(false);
+  const [editingClock, setEditingClock] = useState(false);
+  const [editingModTotal, setEditingModTotal] = useState(false);
+  const [showAlertsBar, setShowAlertsBar] = useState(false);
   const [showYieldPicker, setShowYieldPicker] = useState(false);
 
-  // Mode & alert config inputs
-  const [directMin, setDirectMin] = useState(
-    String(Math.floor(session.speakerInitial / 60))
-  );
-  const [directSec, setDirectSec] = useState(
-    String(session.speakerInitial % 60)
-  );
+  // Inline editable clock & alert inputs
+  const [editMin, setEditMin] = useState('01');
+  const [editSec, setEditSec] = useState('30');
+  const [editModTotalMin, setEditModTotalMin] = useState('10');
   const [warnInput, setWarnInput] = useState(String(session.warningAtSec ?? 15));
   const [urgentInput, setUrgentInput] = useState(
     String(session.urgentAtSec ?? 5)
   );
-  const [modTotalMin, setModTotalMin] = useState('10');
-  const [modSpeakerSec, setModSpeakerSec] = useState('60');
-  const [modTopicInput, setModTopicInput] = useState(session.modTopic);
-  const [customMin, setCustomMin] = useState('0');
-  const [customSec, setCustomSec] = useState('30');
-  const [customLabelInput, setCustomLabelInput] = useState(session.customLabel);
 
   // Country searches
   const [speakerQuery, setSpeakerQuery] = useState('');
@@ -261,31 +253,47 @@ export default function LiveSessionScreen() {
     setCountryAttendance(code, next);
   };
 
-  const applyDirectTimeAndAlerts = () => {
-    const m = Math.max(0, parseInt(directMin, 10) || 0);
-    const s = Math.max(0, parseInt(directSec, 10) || 0);
+  const openInlineClockEdit = () => {
+    if (session.running) toggleRunning();
+    const base = Math.max(0, session.speakerRemaining);
+    setEditMin(String(Math.floor(base / 60)).padStart(2, '0'));
+    setEditSec(String(base % 60).padStart(2, '0'));
+    setEditingClock(true);
+  };
+
+  const commitInlineClock = () => {
+    const m = Math.max(0, parseInt(editMin, 10) || 0);
+    const s = Math.max(0, parseInt(editSec, 10) || 0);
     const total = m * 60 + s;
     if (total >= 5) {
-      setDirectTime(total);
+      if (session.mode === 'mod') {
+        configureModCaucus(
+          Math.max(total, session.modTotalInitial),
+          total,
+          session.modTopic
+        );
+      } else {
+        setDirectTime(total);
+      }
     }
+    setEditingClock(false);
+  };
+
+  const commitModTotal = () => {
+    const mins = Math.max(1, parseInt(editModTotalMin, 10) || 10);
+    configureModCaucus(
+      mins * 60,
+      session.modSpeakerInitial,
+      session.modTopic
+    );
+    setEditingModTotal(false);
+  };
+
+  const saveAlerts = () => {
     const w = Math.max(0, parseInt(warnInput, 10) || 0);
     const u = Math.max(0, parseInt(urgentInput, 10) || 0);
     setAlertThresholds(w, u);
-    setShowModeConfig(false);
-  };
-
-  const applyModConfig = () => {
-    const totalMin = Math.max(1, parseInt(modTotalMin, 10) || 10);
-    const spSec = Math.max(15, parseInt(modSpeakerSec, 10) || 60);
-    configureModCaucus(totalMin * 60, spSec, modTopicInput.trim() || 'Moderated Caucus');
-    setShowModeConfig(false);
-  };
-
-  const applyCustomConfig = () => {
-    const m = Math.max(0, parseInt(customMin, 10) || 0);
-    const s = Math.max(0, parseInt(customSec, 10) || 0);
-    configureCustom(Math.max(10, m * 60 + s), customLabelInput.trim() || 'Custom Timer');
-    setShowModeConfig(false);
+    setShowAlertsBar(false);
   };
 
   const modeSubtitle =
@@ -329,7 +337,7 @@ export default function LiveSessionScreen() {
               isLaptop && styles.stagePanelLaptop,
               { backgroundColor: theme.surface, borderColor: theme.border },
             ]}>
-            {/* Mode Switcher Row */}
+            {/* Mode Switcher Row — clicking directly loads preset timing */}
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -342,7 +350,8 @@ export default function LiveSessionScreen() {
                     accessibilityRole="button"
                     onPress={() => {
                       setMode(m.id);
-                      setShowModeConfig(false);
+                      setEditingClock(false);
+                      setEditingModTotal(false);
                       setShowYieldPicker(false);
                     }}
                     style={[
@@ -371,27 +380,10 @@ export default function LiveSessionScreen() {
               <Pressable
                 accessibilityRole="button"
                 onPress={() => {
-                  setDirectMin(String(Math.floor(Math.max(0, session.speakerInitial) / 60)));
-                  setDirectSec(String(Math.max(0, session.speakerInitial) % 60));
                   setWarnInput(String(warnAt));
                   setUrgentInput(String(urgentAt));
-                  setShowModeConfig((v) => !v);
+                  setShowAlertsBar((v) => !v);
                 }}
-                style={[
-                  styles.utilBtn,
-                  {
-                    borderColor: showModeConfig ? theme.accent : theme.border,
-                    backgroundColor: theme.background,
-                  },
-                ]}>
-                <Text style={[styles.utilBtnText, { color: theme.text }]}>
-                  {showModeConfig ? 'Close Setup' : 'Edit Timer & Alerts'}
-                </Text>
-              </Pressable>
-
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setAlertsMuted(!session.alertsMuted)}
                 style={[
                   styles.utilBtn,
                   {
@@ -434,333 +426,65 @@ export default function LiveSessionScreen() {
               </Pressable>
             </View>
 
-            {/* Collapsible Mode, Timer & Alert Settings Drawer */}
-            {showModeConfig && (
+            {/* Compact 1-Row Alerts Editor (only when Alerts pill tapped) */}
+            {showAlertsBar && (
               <View
                 style={[
-                  styles.configBox,
+                  styles.alertsInlineBar,
                   {
                     backgroundColor: theme.background,
                     borderColor: theme.border,
                   },
                 ]}>
-                {/* Universal Editable Timer + Alert Thresholds */}
-                <Text style={[styles.smallLabel, { color: theme.accent }]}>
-                  EDIT ACTIVE TIMER & ALERT THRESHOLDS
-                </Text>
-                <View style={styles.configRow}>
-                  <View style={styles.flexOne}>
-                    <Text
-                      style={[
-                        styles.smallLabel,
-                        { color: theme.textSecondary },
-                      ]}>
-                      MIN
-                    </Text>
-                    <TextInput
-                      value={directMin}
-                      onChangeText={(t) =>
-                        setDirectMin(t.replace(/[^0-9]/g, ''))
-                      }
-                      keyboardType="number-pad"
-                      style={[
-                        styles.configInput,
-                        {
-                          backgroundColor: theme.surface,
-                          borderColor: theme.border,
-                          color: theme.text,
-                        },
-                      ]}
-                    />
-                  </View>
-                  <View style={styles.flexOne}>
-                    <Text
-                      style={[
-                        styles.smallLabel,
-                        { color: theme.textSecondary },
-                      ]}>
-                      SEC
-                    </Text>
-                    <TextInput
-                      value={directSec}
-                      onChangeText={(t) =>
-                        setDirectSec(t.replace(/[^0-9]/g, ''))
-                      }
-                      keyboardType="number-pad"
-                      style={[
-                        styles.configInput,
-                        {
-                          backgroundColor: theme.surface,
-                          borderColor: theme.border,
-                          color: theme.text,
-                        },
-                      ]}
-                    />
-                  </View>
-                  <View style={styles.flexOne}>
-                    <Text
-                      style={[
-                        styles.smallLabel,
-                        { color: theme.warningAmber },
-                      ]}>
-                      AMBER (S)
-                    </Text>
-                    <TextInput
-                      value={warnInput}
-                      onChangeText={(t) =>
-                        setWarnInput(t.replace(/[^0-9]/g, ''))
-                      }
-                      keyboardType="number-pad"
-                      style={[
-                        styles.configInput,
-                        {
-                          backgroundColor: theme.surface,
-                          borderColor: theme.warningAmber,
-                          color: theme.text,
-                        },
-                      ]}
-                    />
-                  </View>
-                  <View style={styles.flexOne}>
-                    <Text
-                      style={[
-                        styles.smallLabel,
-                        { color: theme.againstRed },
-                      ]}>
-                      RED (S)
-                    </Text>
-                    <TextInput
-                      value={urgentInput}
-                      onChangeText={(t) =>
-                        setUrgentInput(t.replace(/[^0-9]/g, ''))
-                      }
-                      keyboardType="number-pad"
-                      style={[
-                        styles.configInput,
-                        {
-                          backgroundColor: theme.surface,
-                          borderColor: theme.againstRed,
-                          color: theme.text,
-                        },
-                      ]}
-                    />
-                  </View>
+                <View style={styles.alertField}>
+                  <Text
+                    style={[styles.smallLabel, { color: theme.warningAmber }]}>
+                    AMBER (S)
+                  </Text>
+                  <TextInput
+                    value={warnInput}
+                    onChangeText={(t) => setWarnInput(t.replace(/[^0-9]/g, ''))}
+                    keyboardType="number-pad"
+                    style={[
+                      styles.alertMiniInput,
+                      {
+                        backgroundColor: theme.surface,
+                        borderColor: theme.warningAmber,
+                        color: theme.text,
+                      },
+                    ]}
+                  />
                 </View>
-
+                <View style={styles.alertField}>
+                  <Text
+                    style={[styles.smallLabel, { color: theme.againstRed }]}>
+                    RED (S)
+                  </Text>
+                  <TextInput
+                    value={urgentInput}
+                    onChangeText={(t) =>
+                      setUrgentInput(t.replace(/[^0-9]/g, ''))
+                    }
+                    keyboardType="number-pad"
+                    style={[
+                      styles.alertMiniInput,
+                      {
+                        backgroundColor: theme.surface,
+                        borderColor: theme.againstRed,
+                        color: theme.text,
+                      },
+                    ]}
+                  />
+                </View>
                 <DiplomaticButton
-                  label="Save Timer & Alerts"
-                  variant="primary"
-                  onPress={applyDirectTimeAndAlerts}
+                  label={session.alertsMuted ? 'Unmute' : 'Mute'}
+                  onPress={() => setAlertsMuted(!session.alertsMuted)}
                 />
-
-                {session.mode === 'gsl' && (
-                  <View style={styles.configPresetRow}>
-                    {[60, 90, 120].map((sec) => (
-                      <DiplomaticButton
-                        key={sec}
-                        label={`${sec}s GSL`}
-                        variant={
-                          session.speakerInitial === sec
-                            ? 'primary'
-                            : 'secondary'
-                        }
-                        onPress={() => {
-                          configureGslTime(sec);
-                          setShowModeConfig(false);
-                        }}
-                        style={styles.flexOne}
-                      />
-                    ))}
-                  </View>
-                )}
-
-                {session.mode === 'mod' && (
-                  <View style={styles.configStack}>
-                    <View style={styles.configRow}>
-                      <View style={styles.flexOne}>
-                        <Text
-                          style={[
-                            styles.smallLabel,
-                            { color: theme.textSecondary },
-                          ]}>
-                          TOTAL (MIN)
-                        </Text>
-                        <TextInput
-                          value={modTotalMin}
-                          onChangeText={(t) =>
-                            setModTotalMin(t.replace(/[^0-9]/g, ''))
-                          }
-                          keyboardType="number-pad"
-                          style={[
-                            styles.configInput,
-                            {
-                              backgroundColor: theme.surface,
-                              borderColor: theme.border,
-                              color: theme.text,
-                            },
-                          ]}
-                        />
-                      </View>
-                      <View style={styles.flexOne}>
-                        <Text
-                          style={[
-                            styles.smallLabel,
-                            { color: theme.textSecondary },
-                          ]}>
-                          PER SPEAKER (SEC)
-                        </Text>
-                        <TextInput
-                          value={modSpeakerSec}
-                          onChangeText={(t) =>
-                            setModSpeakerSec(t.replace(/[^0-9]/g, ''))
-                          }
-                          keyboardType="number-pad"
-                          style={[
-                            styles.configInput,
-                            {
-                              backgroundColor: theme.surface,
-                              borderColor: theme.border,
-                              color: theme.text,
-                            },
-                          ]}
-                        />
-                      </View>
-                    </View>
-                    <TextInput
-                      value={modTopicInput}
-                      onChangeText={setModTopicInput}
-                      placeholder="Moderated caucus topic..."
-                      placeholderTextColor={theme.textSecondary}
-                      style={[
-                        styles.configInput,
-                        {
-                          backgroundColor: theme.surface,
-                          borderColor: theme.border,
-                          color: theme.text,
-                        },
-                      ]}
-                    />
-                    <DiplomaticButton
-                      label="Apply Moderated Caucus"
-                      variant="primary"
-                      onPress={applyModConfig}
-                    />
-                  </View>
-                )}
-
-                {session.mode === 'unmod' && (
-                  <View style={styles.configPresetRow}>
-                    {[600, 900, 1200].map((sec) => (
-                      <DiplomaticButton
-                        key={sec}
-                        label={`${sec / 60} min`}
-                        variant={
-                          session.unmodInitial === sec ? 'primary' : 'secondary'
-                        }
-                        onPress={() => {
-                          configureUnmod(sec, session.unmodPurpose);
-                          setShowModeConfig(false);
-                        }}
-                        style={styles.flexOne}
-                      />
-                    ))}
-                  </View>
-                )}
-
-                {session.mode === 'for-against' && (
-                  <View style={styles.configPresetRow}>
-                    <DiplomaticButton
-                      label="2 For / 2 Against (60s)"
-                      onPress={() => {
-                        configureForAgainst('FOR', 2, 2, 60);
-                        setShowModeConfig(false);
-                      }}
-                      style={styles.flexOne}
-                    />
-                    <DiplomaticButton
-                      label="2 Against Only (Close Debate)"
-                      onPress={() => {
-                        configureForAgainst('AGAINST', 0, 2, 60);
-                        setShowModeConfig(false);
-                      }}
-                      style={styles.flexOne}
-                    />
-                  </View>
-                )}
-
-                {session.mode === 'custom' && (
-                  <View style={styles.configStack}>
-                    <TextInput
-                      value={customLabelInput}
-                      onChangeText={setCustomLabelInput}
-                      placeholder="Timer label (e.g. Right of Reply)"
-                      placeholderTextColor={theme.textSecondary}
-                      style={[
-                        styles.configInput,
-                        {
-                          backgroundColor: theme.surface,
-                          borderColor: theme.border,
-                          color: theme.text,
-                        },
-                      ]}
-                    />
-                    <View style={styles.configRow}>
-                      <View style={styles.flexOne}>
-                        <Text
-                          style={[
-                            styles.smallLabel,
-                            { color: theme.textSecondary },
-                          ]}>
-                          MINUTES
-                        </Text>
-                        <TextInput
-                          value={customMin}
-                          onChangeText={(t) =>
-                            setCustomMin(t.replace(/[^0-9]/g, ''))
-                          }
-                          keyboardType="number-pad"
-                          style={[
-                            styles.configInput,
-                            {
-                              backgroundColor: theme.surface,
-                              borderColor: theme.border,
-                              color: theme.text,
-                            },
-                          ]}
-                        />
-                      </View>
-                      <View style={styles.flexOne}>
-                        <Text
-                          style={[
-                            styles.smallLabel,
-                            { color: theme.textSecondary },
-                          ]}>
-                          SECONDS
-                        </Text>
-                        <TextInput
-                          value={customSec}
-                          onChangeText={(t) =>
-                            setCustomSec(t.replace(/[^0-9]/g, ''))
-                          }
-                          keyboardType="number-pad"
-                          style={[
-                            styles.configInput,
-                            {
-                              backgroundColor: theme.surface,
-                              borderColor: theme.border,
-                              color: theme.text,
-                            },
-                          ]}
-                        />
-                      </View>
-                    </View>
-                    <DiplomaticButton
-                      label="Apply Custom Timer"
-                      variant="primary"
-                      onPress={applyCustomConfig}
-                    />
-                  </View>
-                )}
+                <DiplomaticButton
+                  label="Save"
+                  variant="primary"
+                  onPress={saveAlerts}
+                />
               </View>
             )}
 
@@ -797,7 +521,7 @@ export default function LiveSessionScreen() {
               </View>
             )}
 
-            {/* Moderated Caucus Dual-Timer Bar */}
+            {/* Moderated Caucus Dual-Timer Bar (tap Total to type minutes directly) */}
             {session.mode === 'mod' && (
               <View
                 style={[
@@ -810,11 +534,47 @@ export default function LiveSessionScreen() {
                 <View>
                   <Text
                     style={[styles.smallLabel, { color: theme.textSecondary }]}>
-                    TOTAL CAUCUS REMAINING
+                    TOTAL CAUCUS (TAP TO EDIT MIN)
                   </Text>
-                  <Text style={[styles.dualTimerClock, { color: theme.accent }]}>
-                    {formatClock(session.caucusRemaining)}
-                  </Text>
+                  {editingModTotal ? (
+                    <View style={styles.inlineEditRow}>
+                      <TextInput
+                        autoFocus
+                        value={editModTotalMin}
+                        onChangeText={(t) =>
+                          setEditModTotalMin(t.replace(/[^0-9]/g, ''))
+                        }
+                        onSubmitEditing={commitModTotal}
+                        keyboardType="number-pad"
+                        style={[
+                          styles.modTotalInput,
+                          {
+                            backgroundColor: theme.surface,
+                            borderColor: theme.accent,
+                            color: theme.text,
+                          },
+                        ]}
+                      />
+                      <DiplomaticButton
+                        label="Set"
+                        variant="primary"
+                        onPress={commitModTotal}
+                      />
+                    </View>
+                  ) : (
+                    <Pressable
+                      onPress={() => {
+                        setEditModTotalMin(
+                          String(Math.max(1, Math.round(session.modTotalInitial / 60)))
+                        );
+                        setEditingModTotal(true);
+                      }}>
+                      <Text
+                        style={[styles.dualTimerClock, { color: theme.accent }]}>
+                        {formatClock(session.caucusRemaining)}
+                      </Text>
+                    </Pressable>
+                  )}
                 </View>
                 <View style={styles.slotsBadge}>
                   <Text style={[styles.dualTimerClock, { color: theme.text }]}>
@@ -864,49 +624,103 @@ export default function LiveSessionScreen() {
               </View>
             )}
 
-            {/* GIANT ROOM-READABLE COUNTDOWN (tap to edit) */}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Tap to edit timer and alerts"
-              onPress={() => {
-                setDirectMin(String(Math.floor(Math.max(0, session.speakerInitial) / 60)));
-                setDirectSec(String(Math.max(0, session.speakerInitial) % 60));
-                setWarnInput(String(warnAt));
-                setUrgentInput(String(urgentAt));
-                setShowModeConfig((v) => !v);
-              }}
-              style={styles.clockArea}>
-              <Text
-                style={[
-                  styles.giantClock,
-                  isLaptop && styles.giantClockLaptop,
-                  { color: clockColor },
-                ]}>
-                {formatClock(session.speakerRemaining)}
-              </Text>
-              <Text
-                style={[
-                  styles.clockStatus,
-                  {
-                    color: isRed
-                      ? theme.againstRed
-                      : isAmber
-                        ? theme.warningAmber
-                        : theme.textSecondary,
-                  },
-                ]}>
-                {isOvertime
-                  ? 'OVERTIME'
-                  : session.speakerRemaining === 0
-                    ? 'TIME ELAPSED'
-                    : isRed
-                      ? `FINAL ${urgentAt} SECONDS`
-                      : isAmber
-                        ? `${warnAt}-SECOND WARNING`
-                        : session.running
-                          ? 'RUNNING'
-                          : 'PAUSED · TAP CLOCK TO EDIT'}
-              </Text>
+            {/* GIANT ROOM-READABLE COUNTDOWN (click directly on numbers to type MM:SS!) */}
+            <View style={styles.clockArea}>
+              {editingClock ? (
+                <View style={styles.directClockEditWrap}>
+                  <View style={styles.directClockInputs}>
+                    <TextInput
+                      autoFocus
+                      value={editMin}
+                      onChangeText={(t) =>
+                        setEditMin(t.replace(/[^0-9]/g, '').slice(0, 2))
+                      }
+                      onSubmitEditing={commitInlineClock}
+                      keyboardType="number-pad"
+                      selectTextOnFocus
+                      accessibilityLabel="Minutes"
+                      style={[
+                        styles.giantClockInput,
+                        {
+                          backgroundColor: theme.background,
+                          borderColor: theme.accent,
+                          color: theme.text,
+                        },
+                      ]}
+                    />
+                    <Text style={[styles.giantColon, { color: theme.text }]}>
+                      :
+                    </Text>
+                    <TextInput
+                      value={editSec}
+                      onChangeText={(t) =>
+                        setEditSec(t.replace(/[^0-9]/g, '').slice(0, 2))
+                      }
+                      onSubmitEditing={commitInlineClock}
+                      keyboardType="number-pad"
+                      selectTextOnFocus
+                      accessibilityLabel="Seconds"
+                      style={[
+                        styles.giantClockInput,
+                        {
+                          backgroundColor: theme.background,
+                          borderColor: theme.accent,
+                          color: theme.text,
+                        },
+                      ]}
+                    />
+                  </View>
+                  <View style={styles.directClockBtns}>
+                    <DiplomaticButton
+                      label="Set Time"
+                      variant="primary"
+                      onPress={commitInlineClock}
+                    />
+                    <DiplomaticButton
+                      label="Cancel"
+                      onPress={() => setEditingClock(false)}
+                    />
+                  </View>
+                </View>
+              ) : (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Tap timer to type custom time"
+                  onPress={openInlineClockEdit}
+                  style={styles.clockTapTarget}>
+                  <Text
+                    style={[
+                      styles.giantClock,
+                      isLaptop && styles.giantClockLaptop,
+                      { color: clockColor },
+                    ]}>
+                    {formatClock(session.speakerRemaining)}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.clockStatus,
+                      {
+                        color: isRed
+                          ? theme.againstRed
+                          : isAmber
+                            ? theme.warningAmber
+                            : theme.textSecondary,
+                      },
+                    ]}>
+                    {isOvertime
+                      ? 'OVERTIME'
+                      : session.speakerRemaining === 0
+                        ? 'TIME ELAPSED'
+                        : isRed
+                          ? `FINAL ${urgentAt} SECONDS`
+                          : isAmber
+                            ? `${warnAt}-SECOND WARNING`
+                            : session.running
+                              ? 'RUNNING'
+                              : 'TAP TIME TO TYPE'}
+                  </Text>
+                </Pressable>
+              )}
 
               <View
                 style={[
@@ -923,7 +737,7 @@ export default function LiveSessionScreen() {
                   ]}
                 />
               </View>
-            </Pressable>
+            </View>
 
             {/* Primary Controls (Always above the fold on Phone!) */}
             <DiplomaticButton
@@ -2440,5 +2254,78 @@ const styles = StyleSheet.create({
     maxWidth: 680,
     width: '100%',
     alignSelf: 'center',
+  },
+  alertsInlineBar: {
+    borderWidth: 1,
+    borderRadius: Radius,
+    padding: 10,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'flex-end',
+    gap: 8,
+  },
+  alertField: {
+    width: 78,
+    gap: 4,
+  },
+  alertMiniInput: {
+    minHeight: 44,
+    borderWidth: 1,
+    borderRadius: Radius,
+    paddingHorizontal: 10,
+    fontFamily: FontFamily.mono,
+    fontSize: TypeScale.body,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  inlineEditRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 4,
+  },
+  modTotalInput: {
+    width: 72,
+    minHeight: 44,
+    borderWidth: 2,
+    borderRadius: Radius,
+    paddingHorizontal: 10,
+    fontFamily: FontFamily.mono,
+    fontSize: TypeScale.subhead,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  clockTapTarget: {
+    alignItems: 'center',
+    width: '100%',
+  },
+  directClockEditWrap: {
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 10,
+  },
+  directClockInputs: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  giantClockInput: {
+    width: 104,
+    height: 76,
+    borderWidth: 2,
+    borderRadius: Radius,
+    fontFamily: FontFamily.mono,
+    fontSize: 48,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  giantColon: {
+    fontFamily: FontFamily.mono,
+    fontSize: 48,
+    fontWeight: '700',
+  },
+  directClockBtns: {
+    flexDirection: 'row',
+    gap: 8,
   },
 });
